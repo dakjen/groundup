@@ -458,7 +458,6 @@ export function waitlistConfirmEmail(name, founding, first10, list = 'insider') 
         <p style="color:#444444;font-size:13.5px;line-height:1.9;margin:0;">
           <span style="color:#b80101;">→</span> <strong style="color:#161616;">25% off any plan for your entire first year</strong><br/>
           <span style="color:#b80101;">→</span> <strong style="color:#161616;">A full year of live Lunch &amp; Learns with Dr. Merritt, free</strong> (normally $39.99 a seat)<br/>
-          <span style="color:#b80101;">→</span> <strong style="color:#161616;">An invitation to the launch party</strong>, December 5 in Washington, DC<br/>
           <span style="color:#b80101;">→</span> <strong style="color:#161616;">Your own referral link</strong>, with rewards at milestones we keep a surprise<br/>
           <span style="color:#b80101;">→</span> <strong style="color:#161616;">15% off a Senior Advisor retainer</strong> for your first three months<br/>
           <span style="color:#b80101;">→</span> <strong style="color:#161616;">The Founding Member badge</strong>. Only 25 will ever exist.</p>
@@ -556,7 +555,6 @@ const seqFoundingBlock = () => seqBlock('What a founding seat means', `
         <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 4px;">
           ${seqRow('25% off', 'Member, Builder, Premium or Owner, for your entire first year — memberships only; passes and advisory retainers are not discounted')}
           ${seqRow('Lunch &amp; Learn', 'your first year of LIVE sessions with Dr. Merritt, included — normally $39.99 a seat')}
-          ${seqRow('The launch party', 'an invitation to the GroundUp launch party, December 5 in Washington, DC — it arrives the moment your seat is claimed')}
           ${seqRow('Your referral link', 'people you send join through it and it counts on your account; there are rewards at milestones, and we keep those a surprise')}
           ${seqRow('15% off a retainer', 'your first three months of a Senior Advisor retainer, if you ever bring Dr. Merritt onto your deal')}
           ${seqRow('The badge', 'Founding Member on your profile and beside everything you post — only twenty-five will ever exist')}
@@ -587,7 +585,6 @@ const seqDates = (opts = {}) => {
         ${legend('#b80101', '<strong style="color:#161616;">November 1</strong> — insider access opens; founding seats go first come, first served')}
         ${opts.closesText ? legend('#b80101', `<strong style="color:#161616;">${opts.closesText}</strong> — the insider window closes; any seats left open to the whole waitlist`, true) : ''}
         ${legend('#161616', '<strong style="color:#161616;">December 1</strong> — GroundUp opens to everyone')}
-        ${legend('#8a8a8a', '<strong style="color:#161616;">Launch party</strong> — Washington, DC; date and venue announced to founding members')}
       </table>`;
 };
 const seqRecCard = (rec) => `
@@ -647,7 +644,6 @@ const seqNumber = (n, label, body) => `
       </tr></table>`;
 const seqComing = () => seqBlock('Also coming', `
         <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0;">
-          ${seqRow('The launch party', 'Washington, DC — for founding members; date and venue to be announced')}
           ${seqRow('Lunch &amp; Learn', 'the first live session of the year with Dr. Merritt — January 29, 11 am ET')}
           ${seqRow('The Underwriting Series', 'two courses on proving the budget and the closing draw — opening after launch')}
           ${seqRow('Case studies', 'Ninety-Four Ten Hough, the Beacon Center and Mary\'s House, deal by deal')}

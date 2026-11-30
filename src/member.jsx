@@ -440,7 +440,6 @@ export function firstName(full) {
 export const FOUNDING_PERKS = [
   ["25% off any plan for your entire first year", "Founding pricing on Basic, Builder, Premium or Owner, for twelve months."],
   ["A full year of live Lunch & Learns, free", "Every live session with Dr. Merritt for a year. Normally $39.99 a seat."],
-  ["An invitation to the launch party", "December 5 in Washington, DC. Your invitation arrives the moment your seat is claimed."],
   ["Your own referral link", "People you send join through it, and it counts on your account. There are rewards at milestones. We keep those a surprise."],
   ["15% off a Senior Advisor retainer", "Your first three months, if you ever bring Dr. Merritt onto your deal."],
   ["The Founding Member badge", "On your profile and everywhere you post. Only 25 will ever exist."],

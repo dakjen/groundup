@@ -34,8 +34,6 @@ That morning I'll send you your personal link, along with the plan I'd pick for 
 
 Inside, you'll find the courses, a community of people building real projects, and my Lunch & Learns.
 
-We're also planning a launch party in DC. More on that soon.
-
 See you Tuesday.
 
 ${SIG}
@@ -50,7 +48,7 @@ export function generalLaunch(name, rec, link, advisorLink) {
   if (rec.tier === 'Advisor') {
     pick = `From what you told us, your project sounds like a fit for working with me directly, as your Senior Advisor.
 
-${advisorLink ? `Book a call with me here: ${advisorLink}` : 'Reply to this email and we will set up a call.'}`;
+Joining the waitlist didn't create an account. Reply to this email and we'll set up a call.`;
   } else {
     const price = PRICE[rec.tier] || rec.price;
     const perks = (rec.features || []).slice(0, 4).map(f => `•  ${f}`).join('\n');
@@ -58,6 +56,8 @@ ${advisorLink ? `Book a call with me here: ${advisorLink}` : 'Reply to this emai
 
 ${rec.label}, ${price}
 ${perks}
+
+Joining the waitlist didn't create an account, so use your link below to make one.
 
 Your personal link: ${link}
 

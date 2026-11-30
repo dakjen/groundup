@@ -251,8 +251,12 @@ export async function sendLaunchBatch(sql, target) {
     const entries = await sql`SELECT * FROM waitlist WHERE launched_notified = FALSE AND NOT COALESCE(comped, FALSE) AND COALESCE(list, 'insider') = 'general'`;
     if (entries.length === 0) return { sent: 0, total: 0 };
     const [callRow] = await sql`SELECT value FROM settings WHERE key = 'advisor_call_link'`;
+    // Skip anyone who unsubscribed or already pays (Dakotah, Nov 30)
+    const optedOut = new Set((await sql`SELECT LOWER(email) AS e FROM email_optouts`).map(r => r.e));
+    const paying = new Set((await sql`SELECT LOWER(email) AS e FROM users WHERE tier IN ('Basic','Builder','Premium','Elite') AND membership_status = 'active'`).map(r => r.e));
     const rows = [];
     for (const e of entries) {
+      if (optedOut.has(String(e.email).toLowerCase()) || paying.has(String(e.email).toLowerCase())) { await sql`UPDATE waitlist SET launched_notified = TRUE WHERE id = ${e.id}`; continue; }
       const rec = recommendPlan(e);
       const m = G.generalLaunch(e.name, rec, G.generalLinkFor(rec, e.email), callRow?.value || null);
       const ok = await G.sendPlainText(e.email, m.subject, m.text);
