@@ -73,13 +73,13 @@ const OFFERS = {
   call: {
     page: "call", eyebrow: "Free scoping call · 20 minutes",
     headline: ["Your deal can get done.", "Twenty minutes shows you how."],
-    sub: "A gap that opened when pricing moved. A lender conditioning the construction loan on more equity. A JV partner's decision rights against your guarantee. A 9% application you are not sure scores. Or a site, an idea, and no clear next step. Whatever is in front of you, someone on this team has already been through it on a real building. Twenty minutes with the GroundUp team and you leave with the problem sized, the next step named, and the right level of help behind you: office hours with Dr. Merritt, a Senior Advisor retainer, or her Full Project Intake on the whole deal.",
+    sub: "Tell us what you are building, the budget you want to stay within, your timeline, and the problem in front of you. Twenty minutes with the GroundUp team and you leave knowing your next step and the right help for it: a course or membership, office hours with Dr. Merritt, a Senior Advisor retainer, or her Full Project Intake.",
     image: "/opt/beacon-center.webp", imageAlt: "The Beacon Center, Washington, DC",
     proof: [["$2B+", "in deals behind the advice"], ["20 min", "to a clear next step"], ["$0", "no card, no pitch"]],
     bullets: [
-      "A working conversation about your deal: the stack, the term, the partner, the application, whatever is stuck",
-      "A clear read on what it needs and who should be on it: office hours, a Senior Advisor retainer, or the Full Project Intake with Dr. Merritt",
-      "If it is the intake, you arrive prepared and confident: pro forma, sources and uses, term sheets and the LP agreement she will read first",
+      "A short conversation about your project: what you are building, your budget, your timeline, and what is in the way",
+      "A clear read on what kind of help fits: a course or membership, office hours with Dr. Merritt, a Senior Advisor retainer, or the Full Project Intake",
+      "If the intake is the right next step, we tell you what to gather so her time on your project counts",
       "If it needs less than that, we say so and point you to the fastest path. Nobody gets sold what they do not need",
     ],
     cta: "Book my free call →", priceNote: "Free · 20 minutes · with the GroundUp team", mode: "call", item: "scoping",
@@ -87,7 +87,7 @@ const OFFERS = {
       ["Who is this for?", "Anyone with a deal, a site, an idea, or a decision in front of them. Just getting started? Come anyway. We will tell you honestly where you stand and what gets you to the next milestone."],
       ["Who will I talk to?", "A member of the GroundUp team who works inside Dr. Merritt's advisory practice and knows which level of help fits the problem."],
       ["Is this a call with Dr. Merritt?", "Not this one. Her time is booked through the Full Project Intake and the Senior Advisor retainer. This call is how you get to her prepared, with the right documents and the right question, so her time on your deal counts."],
-      ["What should I bring?", "Your pro forma, your sources and uses, the lender's term sheet or the investor's LOI, and the specific question. Whatever the problem lives in."],
+      ["What should I bring?", "The basics: what you are building and where, the budget you want to stay within, your timeline, and the problem you need solved. No documents needed. We just need to understand the problem."],
     ],
     success: { title: "You're on the list.", body: "Check your email for the booking link and pick a time that works. Come with whatever you have. By the end of the call you will know your next step." },
   },
@@ -276,7 +276,7 @@ export function FunnelPage({ offer }) {
           <option>Deal in motion — need an experienced read</option>
           <option>Already developing — want to go bigger</option>
         </select>
-        <textarea style={{ ...inp, resize: "vertical" }} rows={3} value={form.about} onChange={e => setForm({ ...form, about: e.target.value })} placeholder="What are you building, and what's in the way? A sentence or two is fine." maxLength={2000} />
+        <textarea style={{ ...inp, resize: "vertical" }} rows={3} value={form.about} onChange={e => setForm({ ...form, about: e.target.value })} placeholder="What you're building, your budget, your timeline, and what's in the way. A few sentences is fine." maxLength={2000} />
       </>)}
       <input value={form.website} onChange={e => setForm({ ...form, website: e.target.value })} tabIndex={-1} autoComplete="off" style={{ position: "absolute", left: -9999, opacity: 0, height: 0 }} aria-hidden="true" />
       {err && <div style={{ color: "#ff6b6b", fontSize: 13, fontFamily: font }}>{err}</div>}

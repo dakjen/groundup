@@ -448,7 +448,7 @@ export default async function handler(req, res) {
         `<h2 style="color:#161616;font-size:22px;margin:0 0 14px;">Let's talk about what you're building, ${esc(name.split(' ')[0])}.</h2>
          <p style="color:#444444;font-size:14px;line-height:1.8;">Twenty minutes with the GroundUp team. We'll hear where your project stands, what's in the way, and tell you honestly what would help most — a course, a membership, office hours, or time with Dr. Merritt. No pitch for things you don't need.</p>
          ${link ? `<p style="margin:22px 0;"><a href="${esc(link)}" style="display:inline-block;background:#b80101;color:#ffffff;text-decoration:none;font-weight:700;padding:13px 26px;border-radius:8px;">Pick a time →</a></p>` : `<p style="color:#444444;font-size:14px;line-height:1.8;">We'll reach out within one business day with times.</p>`}
-         <p style="color:#7a5050;font-size:12px;line-height:1.7;">Come with whatever you have — a site, a napkin pro forma, a question. That's plenty.</p>`);
+         <p style="color:#7a5050;font-size:12px;line-height:1.7;">Come ready to tell us what you're building, your budget, your timeline, and the problem in front of you. No documents needed.</p>`);
       return res.status(201).json({ success: true, link: link || null });
     }
 
