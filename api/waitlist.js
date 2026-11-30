@@ -248,7 +248,8 @@ export async function sendLaunchBatch(sql, target) {
   if (target === 'general') {
     const G = await import('./_general_launch.js');
     if (!(await G.generalApproved(sql))) return { sent: 0, total: 0, held: true };
-    const entries = await sql`SELECT * FROM waitlist WHERE launched_notified = FALSE AND NOT COALESCE(comped, FALSE) AND COALESCE(list, 'insider') = 'general'`;
+    // Funnel sign-ups get the Dec 1 note too; they just aren't shown on the waitlist
+    const entries = await sql`SELECT * FROM waitlist WHERE launched_notified = FALSE AND NOT COALESCE(comped, FALSE) AND COALESCE(list, 'insider') IN ('general', 'funnel')`;
     if (entries.length === 0) return { sent: 0, total: 0 };
     const [callRow] = await sql`SELECT value FROM settings WHERE key = 'advisor_call_link'`;
     // Skip anyone who unsubscribed or already pays (Dakotah, Nov 30)
@@ -352,7 +353,8 @@ export default async function handler(req, res) {
     // Admin: full list + launch date + revenue rollup
     if (req.method === 'GET') {
       if (!admin) return res.status(401).json({ error: 'Unauthorized' });
-      const entries = await sql`SELECT * FROM waitlist ORDER BY created_at DESC`;
+      // Funnel sign-ups live on Funnel Leads, not the waitlist (Dakotah, Nov 30)
+      const entries = await sql`SELECT * FROM waitlist WHERE COALESCE(list, 'insider') <> 'funnel' ORDER BY created_at DESC`;
       const partyRows = await sql`SELECT key, value FROM settings WHERE key IN ('launch_party_details', 'launch_party_rsvp')`;
       const [wdRow] = await sql`SELECT value FROM settings WHERE key = 'insider_window_days'`;
       const insider_window_days = parseInt(wdRow?.value, 10) || 5;

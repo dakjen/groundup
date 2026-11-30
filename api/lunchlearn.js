@@ -434,7 +434,7 @@ export default async function handler(req, res) {
       const acq = String(req.body.acquisition || '').slice(0, 120) || 'scoping-call';
       await recordFunnelLead(sql, { name, email, cameFor: 'scoping_call', page: 'call', acquisition: acq, details: { phone, stage, about } });
       try { await sql`INSERT INTO scoping_requests (name, email, phone, stage, about, acquisition) VALUES (${name}, ${email}, ${phone}, ${stage}, ${about}, ${acq})`; } catch (e) { console.error('scoping insert', e.message); }
-      try { await sql`INSERT INTO waitlist (name, email, list, source, acquisition, created_at) VALUES (${name}, ${email}, 'general', ${'ad:' + acq}, ${acq}, NOW()) ON CONFLICT DO NOTHING`; } catch {}
+      try { await sql`INSERT INTO waitlist (name, email, list, source, acquisition, created_at) VALUES (${name}, ${email}, 'funnel', ${'ad:' + acq}, ${acq}, NOW()) ON CONFLICT DO NOTHING`; } catch {}
       const [linkRow] = await sql`SELECT value FROM settings WHERE key = 'scoping_call_link'`;
       const link = linkRow?.value || '';
       const esc = (x) => String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -465,7 +465,7 @@ export default async function handler(req, res) {
       const acq = String(req.body.acquisition || '').slice(0, 120) || 'get-started';
       await recordFunnelLead(sql, { name, email, cameFor: 'quiz', page: 'get-started', acquisition: acq, details: { outcome: outcome.key, read: outcome.title, answers } });
       try { await sql`INSERT INTO quiz_results (name, email, outcome, answers, acquisition) VALUES (${name}, ${email}, ${outcome.key}, ${JSON.stringify(answers)}::jsonb, ${acq})`; } catch (e) { console.error('quiz insert', e.message); }
-      try { await sql`INSERT INTO waitlist (name, email, list, source, acquisition, created_at) VALUES (${name}, ${email}, 'general', ${'quiz:' + outcome.key}, ${acq}, NOW()) ON CONFLICT DO NOTHING`; } catch {}
+      try { await sql`INSERT INTO waitlist (name, email, list, source, acquisition, created_at) VALUES (${name}, ${email}, 'funnel', ${'quiz:' + outcome.key}, ${acq}, NOW()) ON CONFLICT DO NOTHING`; } catch {}
       const esc = (x) => String(x || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const site = siteUrl();
       const href = (h) => h.startsWith('/?join=') ? site + '/' : site + h;
@@ -496,7 +496,7 @@ export default async function handler(req, res) {
       const [coupon] = await sql`INSERT INTO coupons (code, kind, max_uses, expires_at, created_at) VALUES (${code}, 'lnl_comp', 1, NOW() + interval '180 days', NOW()) ON CONFLICT (code) DO NOTHING RETURNING code`;
       if (!coupon) return res.status(500).json({ error: 'Try once more' });
       try { await sql`ALTER TABLE waitlist ADD COLUMN IF NOT EXISTS acquisition TEXT`; } catch {}
-      try { await sql`INSERT INTO waitlist (name, email, list, source, acquisition, created_at) VALUES (${name}, ${email}, 'general', ${'ad:' + acq}, ${acq}, NOW()) ON CONFLICT DO NOTHING`; } catch (e) { console.error('free seat lead', e.message); }
+      try { await sql`INSERT INTO waitlist (name, email, list, source, acquisition, created_at) VALUES (${name}, ${email}, 'funnel', ${'ad:' + acq}, ${acq}, NOW()) ON CONFLICT DO NOTHING`; } catch (e) { console.error('free seat lead', e.message); }
       const events = await getEvents(sql);
       const next = events.filter(e => (e.kind || 'lnl') === 'lnl' && stillLive(e)).sort((a, b) => a.date.localeCompare(b.date))[0] || null;
       // The seat is held in their name (Dakotah, Nov 20, 2026: "it should rsvp
