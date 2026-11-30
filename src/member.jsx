@@ -4713,7 +4713,7 @@ export function DropsAdminPage() {
 
 // One free-call request, laid out so it reads at a glance (Dakotah, Nov 30, 2026:
 // "I can't tell what page they joined from, what the answers to their questions are").
-const SCOPE_PAGES = { call: "The free call page (/go/call)", "get-started": "The Get Started quiz (/get-started)", lunch: "The Lunch & Learn page (/go/lunch)", intake: "The intake page (/go/intake)" };
+const SCOPE_PAGES = { call: "The free call page (/go/call)", "get-started": "The Get Started quiz (/get-started)", lunch: "The Lunch & Learn page (/go/lunch)", intake: "The intake page (/go/intake)", advisory: "The advisory page (/go/intake)" };
 function scopeFrom(acq) {
   const parts = String(acq || "").split(":").filter(Boolean);
   if (!parts.length) return { page: "Not recorded", how: "" };

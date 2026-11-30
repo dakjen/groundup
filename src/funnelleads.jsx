@@ -24,7 +24,7 @@ const TIER_NAME = { Basic: "Member", Builder: "Builder", Premium: "Premium", Eli
 const when = (d) => d ? new Date(d).toLocaleString("en-US", { timeZone: "America/New_York", month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 // "ad:direct:lunch" / "fb:spring:lunch" → where they came from, in words
 // In plain words (Dakotah, Nov 30, 2026: "it's hard to know who came from where")
-const FUNNEL_PAGE = { call: "the free call page (/go/call)", lunch: "the Lunch & Learn page (/go/lunch)", intake: "the intake page (/go/intake)", playbook: "the Playbook page (/go/playbook)", "get-started": "the Get Started quiz", "scoping-call": "the free call page (/go/call)" };
+const FUNNEL_PAGE = { call: "the free call page (/go/call)", lunch: "the Lunch & Learn page (/go/lunch)", intake: "the intake page (/go/intake)", playbook: "the Playbook page (/go/playbook)", advisory: "the advisory page (/go/intake)", "get-started": "the Get Started quiz", "scoping-call": "the free call page (/go/call)" };
 const fromWhere = (acq) => {
   if (!acq) return "Not recorded";
   const parts = String(acq).split(":").filter(Boolean);

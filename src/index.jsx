@@ -8249,7 +8249,7 @@ export default function App() {
       "go/lunch": ["A free seat at a live Lunch & Learn with Dr. Gina Merritt", "An hour on one topic working developers struggle with, taught from closed deals, then Q&A on your own situation. For people who already know the vocabulary. First seat free."],
       "get-started": ["What kind of help do you need? — GroundUp by Dr. Gina Merritt", "Ten questions, one honest answer: nothing yet, a course, a membership, live time with Dr. Merritt, or one-on-one advisory work."],
       "go/call": ["A free 20-minute scoping call with the GroundUp team", "A gap that opened when pricing moved, a lender wanting more equity, a partner's decision rights against your guarantee. Twenty minutes to size it and route it to the right expertise."],
-      "go/intake": ["A free 20-minute scoping call with the GroundUp team", "Tell us what you're building. We'll tell you honestly what would help: a course, a membership, office hours, or time with Dr. Merritt."],
+      "go/intake": ["Senior Advisor: Dr. Gina Merritt in your corner — GroundUp", "Dr. Merritt counseling you on your project, month after month: $3,025 to $7,700 a month by hours. Start with a free 20-minute scoping call with our team."],
       "go/project-intake": ["Full Project Intake with Dr. Gina Merritt", "Your whole deal in front of thirty years of experience before the lender sees it: pro forma, capital stack, site and timeline. You get back what you missed and the order of operations from here."],
     };
     const [title, desc] = SEO[activePage] || SEO.home;
@@ -8878,7 +8878,7 @@ export default function App() {
       {activePage === "refer" && <ReferPartnerPage />}
       {activePage === "get-started" && <GetStartedPage setActivePage={navigateTo} onSignIn={() => openSignup("Free")} />}
       {activePage === "doc" && <DocViewerPage setActivePage={navigateTo} />}
-      {activePage.startsWith("go/") && <FunnelPage offer={activePage === "go/intake" ? "call" : activePage === "go/project-intake" ? "intake" : activePage.slice(3)} />}
+      {activePage.startsWith("go/") && <FunnelPage offer={activePage === "go/intake" ? "advisory" : activePage === "go/project-intake" ? "intake" : activePage.slice(3)} />}
       {activePage === "partner" && <PartnerPage slug={partnerSlug} onSignIn={() => setShowAuth("login")} onExplore={() => navigateTo("courses")} />}
       {activePage === "shop" && <ShopPage member={member} onSignIn={() => openSignup("Free")} />}
       {activePage === "terms" && <TermsPage />}

@@ -91,6 +91,29 @@ const OFFERS = {
     ],
     success: { title: "You're on the list.", body: "Check your email for the booking link and pick a time that works. Come with whatever you have. By the end of the call you will know your next step." },
   },
+  // /go/intake (Dakotah, Nov 30, 2026): tell them we do advisory, explain the
+  // Senior Advisor retainer with its price range, and book the free scoping call.
+  advisory: {
+    page: "advisory", eyebrow: "Senior Advisor · Dr. Gina Merritt",
+    headline: ["Dr. Merritt in your corner,", "month after month."],
+    sub: "GroundUp's advisory practice puts Dr. Gina Merritt on your project as your Senior Advisor. Thirty years and $2B of deals worked on, brought to wherever you are: a live deal, one you are trying to get off the ground, or the question you need her on. She works through it with you as it moves, gets you ready for the lender and partner meetings, and is a direct line between sessions. Start with a free 20-minute scoping call with our team, and we will figure out together what you need.",
+    image: "/opt/nannie-helen.webp", imageAlt: "Nannie Helen at 4800, Washington, DC",
+    proof: [["$3,025–$7,700", "a month, by hours"], ["5–15 hrs", "with her each month"], ["$1,500", "intake, credited to month one"]],
+    bullets: [
+      "Start with a free 20-minute scoping call with the GroundUp team. We learn where you are and what you need, and tell you honestly whether advisory fits or something lighter will get you there faster",
+      "If advisory fits, the Full Project Intake ($1,500) comes first: Dr. Merritt takes in your project and tells you what you missed and what to do next. The $1,500 credits in full toward your first month",
+      "Then the retainer: 5 hours a month for $3,025, 10 hours for $5,500, or 15 hours for $7,700. Deal and site review as you go, capital stack and lender prep, negotiation prep before your key meetings, and a direct line between sessions",
+      "Everything in the Owner membership is included: every course, the community, and the live sessions",
+    ],
+    cta: "Book my free scoping call →", priceNote: "Free scoping call · advisory from $3,025 to $7,700 a month", mode: "call", item: "scoping",
+    faq: [
+      ["Who is this for?", "Developers, owners and partners who want Dr. Merritt counseling them on a real project, whether it is a live deal, one getting off the ground, or a decision in front of them."],
+      ["What does it cost?", "Advisory runs $3,025 to $7,700 a month, depending on hours: 5 hours for $3,025, 10 for $5,500, 15 for $7,700. It starts with the $1,500 Full Project Intake, which credits in full toward your first month. The scoping call is free."],
+      ["Who do I talk to first?", "A member of the GroundUp team who works inside Dr. Merritt's advisory practice. The call is how we figure out what you need, so her time on your project counts."],
+      ["Can I go straight to the intake?", "Yes. Book the Full Project Intake at community.drginamerritt.net/go/project-intake."],
+    ],
+    success: { title: "You're on the list.", body: "Check your email for the booking link and pick a time that works. Come with whatever you have. By the end of the call you will know whether advisory is the right next step." },
+  },
   intake: {
     page: "intake", eyebrow: "Full Project Intake · $1,500",
     headline: ["Your whole deal, in expert hands", "before the lender ever sees it."],
