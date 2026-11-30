@@ -4711,6 +4711,52 @@ export function DropsAdminPage() {
   );
 }
 
+// One free-call request, laid out so it reads at a glance (Dakotah, Nov 30, 2026:
+// "I can't tell what page they joined from, what the answers to their questions are").
+const SCOPE_PAGES = { call: "The free call page (/go/call)", "get-started": "The Get Started quiz (/get-started)", lunch: "The Lunch & Learn page (/go/lunch)", intake: "The intake page (/go/intake)" };
+function scopeFrom(acq) {
+  const parts = String(acq || "").split(":").filter(Boolean);
+  if (!parts.length) return { page: "Not recorded", how: "" };
+  const page = SCOPE_PAGES[parts[parts.length - 1]] || parts[parts.length - 1];
+  if (parts.length === 1) return { page, how: "" };
+  const src = parts[0] === "ad" ? parts[1] : parts[0];
+  return { page, how: src === "direct" ? "Came straight to the page (not from an ad or a tracked link)" : `From a tracked link: ${parts.slice(0, -1).join(" · ")}` };
+}
+function ScopingCard({ r, onStatus }) {
+  const from = scopeFrom(r.acquisition);
+  const quiz = /^Diagnostic:/.test(r.stage || "");
+  const qa = quiz ? String(r.about || "").split("\n").map(l => { const i = l.indexOf("? "); return i > 0 ? { q: l.slice(0, i + 1), a: l.slice(i + 2) } : { q: "", a: l }; }).filter(x => x.a || x.q) : [];
+  const phone = String(r.phone || "").replace(/\D/g, "");
+  const phoneText = phone.length === 10 ? `(${phone.slice(0, 3)}) ${phone.slice(3, 6)}-${phone.slice(6)}` : r.phone;
+  const L = (t) => <div style={{ fontSize: 9.5, color: "var(--gu-muted)", fontWeight: 700, letterSpacing: "1.5px", textTransform: "uppercase", fontFamily: font, marginBottom: 3 }}>{t}</div>;
+  const V = { color: "var(--gu-body)", fontSize: 13.5, fontFamily: font, lineHeight: 1.6 };
+  return (
+    <div style={{ padding: "16px 0", borderBottom: "1px solid var(--gu-border2)", fontFamily: font, display: "grid", gap: 12 }}>
+      <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+        <span style={{ color: "var(--gu-text)", fontWeight: 800, fontSize: 15 }}>{r.name}</span>
+        <span style={{ color: "var(--gu-muted)", fontSize: 12 }}>{new Date(r.created_at).toLocaleString("en-US", { timeZone: "America/New_York", weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} ET</span>
+        <select value={r.status} onChange={e => onStatus(e.target.value)} style={{ marginLeft: "auto", background: "var(--gu-card2)", color: r.status === "new" ? "#b80101" : "var(--gu-text2)", border: "1px solid var(--gu-border)", borderRadius: 6, padding: "4px 8px", fontFamily: font, fontWeight: 700, fontSize: 11, cursor: "pointer" }}>
+          <option value="new">New</option><option value="booked">Booked</option><option value="done">Call done</option><option value="passed">Not a fit</option>
+        </select>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 12 }}>
+        <div>{L("Signed up from")}<div style={V}>{from.page}</div>{from.how && <div style={{ ...V, fontSize: 12, color: "var(--gu-muted)" }}>{from.how}</div>}</div>
+        <div>{L("Contact")}<div style={V}>{r.email}</div>{phoneText && <div style={V}>{phoneText}</div>}</div>
+        {!quiz && r.stage && <div>{L("Where their project is")}<div style={V}>{r.stage}</div></div>}
+        {quiz && <div>{L("Quiz result")}<div style={V}>{r.stage.replace(/^Diagnostic:\s*/, "")}</div></div>}
+      </div>
+      {!quiz && r.about && <div>{L("What they told us")}<div style={{ ...V, whiteSpace: "pre-wrap", background: "var(--gu-card2)", border: "1px solid var(--gu-border2)", borderRadius: 8, padding: "10px 12px" }}>{r.about}</div></div>}
+      {quiz && qa.length > 0 && (
+        <div>{L("Their quiz answers")}
+          <div style={{ display: "grid", gap: 8, background: "var(--gu-card2)", border: "1px solid var(--gu-border2)", borderRadius: 8, padding: "10px 12px" }}>
+            {qa.map((x, i) => <div key={i}>{x.q && <div style={{ ...V, fontSize: 12, color: "var(--gu-muted)" }}>{x.q}</div>}<div style={{ ...V, fontWeight: 700 }}>{x.a || "(no answer)"}</div></div>)}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function BookingsAdminPage() {
   // Light page: the shared inp style is for the dark member pages
   const inpA = { ...inp, background: "#ffffff", color: "#161616", border: "1px solid #d8ccb6" };
@@ -4761,16 +4807,7 @@ export function BookingsAdminPage() {
                   <button onClick={() => act(() => post({ action: "set_scoping_link", url: scopeLink }), "Scoping link saved.")} style={ghost}>Save</button>
                 </div>
                 {(data.scoping || []).length === 0 ? <div style={{ color: "var(--gu-muted)", fontSize: 13, fontFamily: font }}>No requests yet.</div> : data.scoping.map(r => (
-                  <div key={r.id} style={{ padding: "9px 0", borderBottom: "1px solid var(--gu-border2)", fontFamily: font, fontSize: 13 }}>
-                    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-                      <span style={{ color: "var(--gu-text2)", fontWeight: 700 }}>{r.name}</span>
-                      <span style={{ color: "var(--gu-muted)", fontSize: 12 }}>{r.email}{r.phone ? ` · ${r.phone}` : ""} · {new Date(r.created_at).toLocaleDateString()}{r.stage ? ` · ${r.stage}` : ""}</span>
-                      <select value={r.status} onChange={e => act(() => post({ action: "scoping_status", id: r.id, status: e.target.value }))} style={{ marginLeft: "auto", background: "var(--gu-card2)", color: r.status === "new" ? "#b80101" : "var(--gu-text2)", border: "1px solid var(--gu-border)", borderRadius: 6, padding: "4px 8px", fontFamily: font, fontWeight: 700, fontSize: 11, cursor: "pointer" }}>
-                        <option value="new">New</option><option value="booked">Booked</option><option value="done">Call done</option><option value="passed">Not a fit</option>
-                      </select>
-                    </div>
-                    {r.about && <div style={{ color: "var(--gu-body)", fontSize: 12.5, lineHeight: 1.6, marginTop: 4 }}>{r.about}</div>}
-                  </div>
+                  <ScopingCard key={r.id} r={r} onStatus={(st) => act(() => post({ action: "scoping_status", id: r.id, status: st }))} />
                 ))}
               </div>
               <div style={card}>
