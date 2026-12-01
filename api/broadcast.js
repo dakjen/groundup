@@ -1122,8 +1122,14 @@ export async function sendDakJenMonthly(sql, opts = {}) {
 
   let gM = null, gY = null, nM = null, nY = null;
   try { gM = await grossCharges(sec(start), sec(end)); gY = await grossCharges(sec(yearStart), sec(end)); nM = await nreuvTransfers(sec(start), sec(end)); nY = await nreuvTransfers(sec(yearStart), sec(end)); } catch (e) { console.error('dakjen stripe pull failed', e.message); }
-  const L = (g, n) => g && n ? { gross: g.total, nreuv: n.total, fees: g.fees, net: g.total - n.total - g.fees } : null;
-  const djM = L(gM, nM), djY = L(gY, nY);
+  // DakJen's share is its cut of Platform Revenue (gross − refunds − fees), per
+  // the revenue ledger. Not "whatever hasn't been sent to NREUV yet": money still
+  // owed to NREUV sits in Stripe and is NREUV's (Dakotah, Dec 1).
+  let sM = null, sY = null, held = null;
+  try { const full = await revenueStatement(sql, start, end); sM = full.totals; held = full.reserve.heldEnd / 100; sY = (await revenueStatement(sql, yearStart, end)).totals; } catch (e) { console.error('dakjen ledger pull failed', e.message); }
+  const L = (s, n) => s ? { gross: s.gross / 100, refunds: (s.refunds + s.chargebacks) / 100, fees: s.fees / 100, platform: s.platform / 100, nreuvOwed: s.nreuv / 100, dakjen: s.notable / 100, sent: n ? n.total : null } : null;
+  const djM = L(sM, nM), djY = L(sY, nY);
+  const stillOwed = djY && djY.sent !== null ? Math.max(0, djY.nreuvOwed - djY.sent) : null;
 
   const users = await sql`SELECT tier, role, comped, badges, membership_status, created_at, tier_since FROM users`;
   const active = users.filter(u => u.membership_status === 'active' && (u.role || 'member') === 'member');
@@ -1148,8 +1154,19 @@ export async function sendDakJenMonthly(sql, opts = {}) {
     <td align="right" style="font-family:${F};font-size:${o.strong ? '17px' : '14px'};color:${o.strong ? (o.color || ROSE) : DARK};font-weight:bold;padding:9px 10px;white-space:nowrap;background:${bg};${top}">${value}</td></tr>`; };
   const section = (title) => { i = 0; return `<tr><td colspan="2" style="padding:22px 0 0;"><div style="background:${NAVY};color:#ffffff;font-family:${F};font-size:13px;font-weight:bold;letter-spacing:0.5px;padding:8px 12px;">${title}</div></td></tr>`; };
   const statement = (T, label) => T
-    ? line('Collected from members', money(T.gross)) + line('Paid to NREUV', '(' + money(T.nreuv) + ')') + line('Stripe fees', '(' + money(T.fees) + ')') + line('DakJen net — ' + label, money(T.net), { strong: true, color: T.net >= 0 ? ROSE : '#b80101' })
-    : line('DakJen net — ' + label, 'fills in on the server', { strong: true, color: MID });
+    ? line('Collected from members', money(T.gross))
+      + (T.refunds ? line('Refunds and chargebacks', '(' + money(T.refunds) + ')') : '')
+      + line('Stripe fees', '(' + money(T.fees) + ')')
+      + line('Left after fees', money(T.platform))
+      + line("NREUV's share (75% memberships · 90% advisory)", '(' + money(T.nreuvOwed) + ')')
+      + line('DakJen share — ' + label, money(T.dakjen), { strong: true })
+    : line('DakJen share — ' + label, 'fills in on the server', { strong: true, color: MID });
+  const payoutLines = djM && djM.sent !== null
+    ? section("NREUV's share: sent vs. still owed")
+      + line('Sent to NREUV in ' + mo, money(djM.sent))
+      + (held !== null ? line('Buffer held in Stripe at month end (reserve)', money(held)) : '')
+      + line('Still owed to NREUV (in Stripe, not DakJen money)', money(stillOwed), { strong: true, color: NAVY })
+    : '';
 
   const body = `
     <div style="font-family:${F};font-size:28px;font-weight:bold;color:${NAVY};line-height:1.1;margin:0 0 6px;">Monthly Statement</div>
@@ -1159,6 +1176,7 @@ export async function sendDakJenMonthly(sql, opts = {}) {
       ${statement(djM, mo)}
       ${section('GroundUp — ' + start.getFullYear() + ' year to date')}
       ${statement(djY, 'YTD')}
+      ${payoutLines}
       ${section('Recurring revenue')}
       ${line('Gross MRR at month end', money(memberMrr + Number(ret.mrr || 0)))}
       ${line('DakJen share of MRR (25% memberships · 10% retainers)', money(djMrr) + '/mo', { strong: true })}
@@ -1188,7 +1206,7 @@ export async function sendDakJenMonthly(sql, opts = {}) {
         </tr></table>
       </div>
     </div>`;
-  const subject = `DakJen monthly — ${monthName}: ${djM ? money(djM.net) : '—'} net · ${djY ? money(djY.net) : '—'} YTD`;
+  const subject = `DakJen monthly — ${monthName}: ${djM ? money(djM.dakjen) : '—'} DakJen share · ${djY ? money(djY.dakjen) : '—'} YTD`;
   const to = opts.to || ['dakotah@dakjencreative.com'];
   let sent = 0;
   for (const addr of to) { if (await sendEmail(addr, (opts.preview ? '[PREVIEW] ' : '') + subject, shell, { raw: true })) sent++; }
