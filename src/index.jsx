@@ -7084,8 +7084,9 @@ function ReferralTab({ btnRed, btnGhost, inp, lbl, mode = 'referrals' }) {
 }
 
 // Lists (Dakotah, Dec 1, 2026): after launch the waitlist became three lists.
-// Interest list = the old waitlist minus anyone with an account and minus the
-// funnel sign-ups (it keeps the $150K goal); Funnel = Funnel Leads; Members = Users.
+// One list per person, Members is the final destination: account -> Members;
+// else funnel page -> Funnel; else Interest. Interest list = the old waitlist minus
+// those two (it keeps the $150K goal); Funnel = Funnel Leads; Members = Users.
 function ListsPage(props) {
   const TABS = [["interest", "Interest list"], ["funnel", "Funnel list"], ["members", "Members list"]];
   const [tab, setTab] = useState(() => { try { return sessionStorage.getItem("guListsTab") || "interest"; } catch { return "interest"; } });
@@ -7098,7 +7099,7 @@ function ListsPage(props) {
         ))}
       </div>
       {tab === "interest" && <WaitlistTab {...props} interest />}
-      {tab === "funnel" && <FunnelLeadsPage />}
+      {tab === "funnel" && <FunnelLeadsPage listsMode />}
       {tab === "members" && <UsersTab {...props} />}
     </div>
   );
@@ -7194,7 +7195,7 @@ function WaitlistTab({ btnRed, btnGhost, inp, lbl, interest = false }) {
     return d;
   };
 
-  const load = () => call("GET").then(d => { setData(interest ? { ...d, entries: (d.entries || []).filter(e => !e.has_account) } : d); if (d.launch_at) setLaunchAt(d.launch_at); if (d.launch_insider_at) setInsiderAt(d.launch_insider_at); if (d.insider_closes_at) { setInsiderClosesAt(d.insider_closes_at); try { localStorage.setItem("guInsiderClosesAt", d.insider_closes_at); } catch {} } }).catch(e => setMsg({ ok: false, text: e.message }));
+  const load = () => call("GET").then(d => { setData(interest ? { ...d, entries: (d.entries || []).filter(e => !e.has_account && !e.is_funnel) } : d); if (d.launch_at) setLaunchAt(d.launch_at); if (d.launch_insider_at) setInsiderAt(d.launch_insider_at); if (d.insider_closes_at) { setInsiderClosesAt(d.insider_closes_at); try { localStorage.setItem("guInsiderClosesAt", d.insider_closes_at); } catch {} } }).catch(e => setMsg({ ok: false, text: e.message }));
   useEffect(() => { load(); }, []);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
 
@@ -7245,7 +7246,7 @@ function WaitlistTab({ btnRed, btnGhost, inp, lbl, interest = false }) {
         <h2 style={{ fontFamily: "'Cormorant Garamond', serif", fontWeight: 700, fontSize: 32, color: "#161616", margin: 0 }}>{interest ? "Interest list" : "Waitlist"}</h2>
         <a href="/waitlist" target="_blank" rel="noreferrer" style={{ background: "transparent", color: "#b80101", border: "1px solid #b8010150", borderRadius: 8, padding: "7px 14px", fontFamily: "'DM Sans', sans-serif", fontWeight: 800, fontSize: 12, textDecoration: "none" }}>See the waitlist page ↗</a>
       </div>
-      <p style={{ color: "#666666", fontSize: 13, marginBottom: 28 }}>{interest ? "Everyone who said they're interested and doesn't have an account yet. Members are on the Members tab; funnel sign-ups are on the Funnel tab." : "Who's waiting, what they'll pay, and the countdown to launch."}</p>
+      <p style={{ color: "#666666", fontSize: 13, marginBottom: 28 }}>{interest ? "Everyone who said they're interested, didn't come through a funnel page, and hasn't made an account. Each person is on one list: an account puts them on Members, a funnel page puts them on Funnel." : "Who's waiting, what they'll pay, and the countdown to launch."}</p>
 
       {msg && <div style={{ background: msg.ok ? "#eef7ee" : "#fdf0f0", border: `1px solid ${msg.ok ? "#22c55e40" : "#b8010140"}`, color: msg.ok ? "#22c55e" : "#ff6b6b", borderRadius: 10, padding: "12px 18px", fontSize: 13, fontFamily: "'DM Sans', sans-serif", marginBottom: 16 }}>{msg.text}</div>}
 

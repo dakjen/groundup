@@ -37,7 +37,10 @@ const fromWhere = (acq) => {
 const QUIZ_PLAN = { learn: "the Member plan", room: "the Builder plan", premium: "the Premium plan", owner: "the Owner plan", advisory: "the Full Project Intake", org: "an organization partnership", notyet: "a free Lunch & Learn seat" };
 const STAGE_KEYS = [["phone", "Phone"], ["stage", "Where they are"], ["about", "What they told us"]];
 
-export default function FunnelLeadsPage() {
+// listsMode (admin Lists page, Dakotah, Dec 1): each person sits on one list,
+// and the Members list is the final destination, so anyone with an account is
+// left off here. "Became members" still counts them, to show what converted.
+export default function FunnelLeadsPage({ listsMode = false }) {
   const [leads, setLeads] = useState(null);
   const [err, setErr] = useState(null);
   const [filter, setFilter] = useState("all");
@@ -49,11 +52,12 @@ export default function FunnelLeadsPage() {
       .catch(e => { setErr(e.message); setLeads([]); });
   }, []);
 
-  const all = leads || [];
+  const everyone = leads || [];
+  const all = listsMode ? everyone.filter(l => !l.user_id) : everyone;
   const counts = all.reduce((m, l) => { m[l.came_for] = (m[l.came_for] || 0) + 1; return m; }, {});
   const shown = filter === "all" ? all : filter === "unpaid" ? all.filter(l => l.status === "started_payment") : all.filter(l => l.came_for === filter);
   const people = new Set(all.map(l => l.email)).size;
-  const becameMembers = new Set(all.filter(l => l.tier && l.tier !== "Free" && l.membership_status === "active").map(l => l.email)).size;
+  const becameMembers = new Set(everyone.filter(l => l.tier && l.tier !== "Free" && l.membership_status === "active").map(l => l.email)).size;
 
   const csv = () => {
     const rows = shown.map(l => [l.name, l.email, (CAME_FOR[l.came_for] || {}).label || l.came_for, (STATUS[l.status] || {}).label || l.status, when(l.created_at), fromWhere(l.acquisition),
@@ -73,9 +77,11 @@ export default function FunnelLeadsPage() {
   return (
     <div>
       <div style={{ fontSize: 10, color: "#b80101", fontWeight: 700, letterSpacing: "2px", textTransform: "uppercase", fontFamily: font, marginBottom: 6 }}>Team</div>
-      <h1 style={{ fontFamily: serif, fontWeight: 700, fontSize: "clamp(30px,4.5vw,42px)", color: "#161616", margin: "0 0 8px" }}>Funnel Leads</h1>
+      <h1 style={{ fontFamily: serif, fontWeight: 700, fontSize: "clamp(30px,4.5vw,42px)", color: "#161616", margin: "0 0 8px" }}>{listsMode ? "Funnel list" : "Funnel Leads"}</h1>
       <p style={{ color: "#666666", fontSize: 13.5, fontFamily: font, lineHeight: 1.7, margin: "0 0 18px", maxWidth: 640 }}>
-        Everyone who came in through a funnel page (the free Lunch &amp; Learn seat, the year pass, the scoping call, the Full Project Intake, the Playbook, or the Get Started quiz). What they came for, how far they got, and whether they have made an account, RSVPed, or become a member since.
+        {listsMode
+          ? "Everyone who came in through a funnel page and hasn't made an account yet. Once they make one, they move to the Members list."
+          : <>Everyone who came in through a funnel page (the free Lunch &amp; Learn seat, the year pass, the scoping call, the Full Project Intake, the Playbook, or the Get Started quiz). What they came for, how far they got, and whether they have made an account, RSVPed, or become a member since.</>}
       </p>
 
       {leads === null ? (
