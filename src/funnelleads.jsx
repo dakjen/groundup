@@ -33,7 +33,9 @@ const fromWhere = (acq) => {
   if (parts[0] === "direct") return `Straight to ${page} (plain link, no tag)`;
   return `${page[0].toUpperCase() + page.slice(1)}, from a tagged link: ${parts.slice(0, -1).join(" · ")}`;
 };
-const STAGE_KEYS = [["phone", "Phone"], ["stage", "Where they are"], ["about", "What they told us"], ["read", "Quiz read"]];
+// Quiz outcome -> the plan it recommends (same map as api/_quiz_email.js)
+const QUIZ_PLAN = { learn: "the Member plan", room: "the Builder plan", premium: "the Premium plan", owner: "the Owner plan", advisory: "the Full Project Intake", org: "an organization partnership", notyet: "a free Lunch & Learn seat" };
+const STAGE_KEYS = [["phone", "Phone"], ["stage", "Where they are"], ["about", "What they told us"]];
 
 export default function FunnelLeadsPage() {
   const [leads, setLeads] = useState(null);
@@ -124,6 +126,14 @@ export default function FunnelLeadsPage() {
                   <span>{member ? <strong style={{ color: "#13703a" }}>Member · {TIER_NAME[l.tier] || l.tier}</strong> : l.user_id ? "Has an account, no plan" : "No account"}</span>
                   {l.rsvps > 0 && <span>RSVPed to {l.rsvps} Lunch &amp; Learn{l.rsvps === 1 ? "" : "s"}</span>}
                 </div>
+                {/* Quiz result on the card itself (Dakotah, Dec 1: "I need to see quiz
+                    responses"), with the answers one click away. */}
+                {(l.details?.read || answers.length > 0) && (
+                  <div style={{ marginTop: 10, background: "#faf6f0", border: "1px solid #eee7dd", borderRadius: 8, padding: "8px 12px", fontFamily: font, fontSize: 13, color: "#222222", display: "flex", flexWrap: "wrap", gap: "6px 14px", alignItems: "center" }}>
+                    {l.details?.read && <span><span style={{ color: "#8a8a8a", fontWeight: 700, letterSpacing: "0.5px", textTransform: "uppercase", fontSize: 10.5 }}>Quiz result</span>{" "}<strong>{l.details.read}</strong>{QUIZ_PLAN[l.details?.outcome] ? <span style={{ color: "#666666" }}> · points to {QUIZ_PLAN[l.details.outcome]}</span> : null}</span>}
+                    {answers.length > 0 && <button onClick={() => setOpen(isOpen ? null : l.id)} style={{ marginLeft: "auto", background: "none", border: "1px solid #d8cfc2", color: "#8a0000", borderRadius: 7, padding: "4px 10px", fontFamily: font, fontWeight: 700, fontSize: 12, cursor: "pointer" }}>{isOpen ? "Hide their answers" : `See their quiz answers (${answers.length})`}</button>}
+                  </div>
+                )}
                 {isOpen && (
                   <div style={{ borderTop: "1px solid #eee7dd", marginTop: 12, paddingTop: 12, display: "grid", gap: 8 }}>
                     {extra.length === 0 && answers.length === 0 && <div style={{ color: "#9a9a9a", fontSize: 12.5, fontFamily: font }}>This page only asked for their name and email.</div>}
