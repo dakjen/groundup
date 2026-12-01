@@ -1083,7 +1083,7 @@ function GULogo({ size = 40, light = false }) {
 
 // One name per page, used by the menu AND by the back button, so a back button
 // always reads exactly like the menu item for the page it returns to.
-const PAGE_LABELS = { home: "Home", "get-started": "Get started", courses: "Courses", about: "About", pricing: "Pricing", lunchlearn: "Lunch & Learns", officehours: "Office Hours", contact: "Book with Dr. Gina", support: "Contact Us", glossary: "Glossary", community: "Community", library: "The Library", membership: "Membership", resources: "Resources", advisory: "Advisory", cohort: "My Cohort", shop: "Shop", refer: "Refer", partner: "Partner", "partner-interest": "Partner", terms: "Terms", privacy: "Privacy", doc: "Document", "admin-users": "Users", "admin-contacts": "Contacts", "admin-waitlist": "Waitlist", "admin-funnel": "Funnel Leads", "admin-referrals": "Referrals", "admin-invites": "Gifts & Invites", "admin-retainers": "Advisory Clients", "admin-bookings": "Intake & Bookings", "admin-office": "Office Hours", "admin-revenue": "Revenue", "admin-drops": "Lesson Drops", "admin-email": "Email", "admin-team": "Team", "admin-shop": "Shop", "admin-courses": "All Courses", "admin-status": "System Status" };
+const PAGE_LABELS = { home: "Home", "get-started": "Get started", courses: "Courses", about: "About", pricing: "Pricing", lunchlearn: "Lunch & Learns", officehours: "Office Hours", contact: "Book with Dr. Gina", support: "Contact Us", glossary: "Glossary", community: "Community", library: "The Library", membership: "Membership", resources: "Resources", advisory: "Advisory", cohort: "My Cohort", shop: "Shop", refer: "Refer", partner: "Partner", "partner-interest": "Partner", terms: "Terms", privacy: "Privacy", doc: "Document", "admin-users": "Users", "admin-contacts": "Contacts", "admin-waitlist": "Waitlist", "admin-lists": "Lists", "admin-funnel": "Funnel Leads", "admin-referrals": "Referrals", "admin-invites": "Gifts & Invites", "admin-retainers": "Advisory Clients", "admin-bookings": "Intake & Bookings", "admin-office": "Office Hours", "admin-revenue": "Revenue", "admin-drops": "Lesson Drops", "admin-email": "Email", "admin-team": "Team", "admin-shop": "Shop", "admin-courses": "All Courses", "admin-status": "System Status" };
 
 function Nav({ activePage, setActivePage, onLogoClick, onSignUp, onSignOut, member, unread = 0, dots = {} }) {
   // A red dot on a team menu item (and its group) when something there is waiting, e.g. an advisory message
@@ -1124,7 +1124,7 @@ function Nav({ activePage, setActivePage, onLogoClick, onSignUp, onSignOut, memb
     { label: "GroundUp", items: [["courses", "Courses"], ["community", "Community"], ["resources", "Resources"]] },
     { label: "Advisory", items: [["admin-retainers", "Advisory Clients"], ["admin-bookings", "Intake & Bookings"]] },
     { label: launched ? "Users" : "Waitlist", items: launched
-      ? [["admin-users", "Users"], ["admin-contacts", "Contacts"], ["admin-waitlist", "Waitlist"], ["admin-funnel", "Funnel Leads"], ["admin-referrals", "Referrals"], ["admin-invites", "Gifts & Invites"]]
+      ? [["admin-lists", "Lists"], ["admin-contacts", "Contacts"], ["admin-referrals", "Referrals"], ["admin-invites", "Gifts & Invites"]]
       : [["admin-waitlist", "Waitlist"], ["admin-funnel", "Funnel Leads"], ["admin-contacts", "Contacts"], ["admin-users", "Users"], ["admin-referrals", "Referrals"], ["admin-invites", "Gifts & Invites"]] },
     { label: "Events", items: [["lunchlearn", "Lunch & Learns"], ["admin-office", "Office Hours"]] },
     { label: "Revenue", items: [["admin-revenue", "Revenue"]] },
@@ -7083,7 +7083,28 @@ function ReferralTab({ btnRed, btnGhost, inp, lbl, mode = 'referrals' }) {
   );
 }
 
-function WaitlistTab({ btnRed, btnGhost, inp, lbl }) {
+// Lists (Dakotah, Dec 1, 2026): after launch the waitlist became three lists.
+// Interest list = the old waitlist minus anyone with an account and minus the
+// funnel sign-ups (it keeps the $150K goal); Funnel = Funnel Leads; Members = Users.
+function ListsPage(props) {
+  const TABS = [["interest", "Interest list"], ["funnel", "Funnel list"], ["members", "Members list"]];
+  const [tab, setTab] = useState(() => { try { return sessionStorage.getItem("guListsTab") || "interest"; } catch { return "interest"; } });
+  const pick = (t) => { setTab(t); try { sessionStorage.setItem("guListsTab", t); } catch {} };
+  return (
+    <div>
+      <div role="tablist" style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 24, borderBottom: "1px solid #e6e0d6", paddingBottom: 12 }}>
+        {TABS.map(([id, label]) => (
+          <button key={id} role="tab" aria-selected={tab === id} onClick={() => pick(id)} style={{ background: tab === id ? "#b80101" : "transparent", color: tab === id ? "#fff" : "#444444", border: tab === id ? "1px solid #b80101" : "1px solid #e0d8cc", borderRadius: 99, padding: "8px 18px", fontFamily: "'DM Sans', sans-serif", fontWeight: 700, fontSize: 13.5, cursor: "pointer" }}>{label}</button>
+        ))}
+      </div>
+      {tab === "interest" && <WaitlistTab {...props} interest />}
+      {tab === "funnel" && <FunnelLeadsPage />}
+      {tab === "members" && <UsersTab {...props} />}
+    </div>
+  );
+}
+
+function WaitlistTab({ btnRed, btnGhost, inp, lbl, interest = false }) {
   const PLAN_LABELS = { Basic: "Member", Premium: "Premium", Elite: "Owner", pass_single: "One Course", pass_all: "All-Access" };
   const [data, setData] = useState(null);
   const [launchAt, setLaunchAt] = useState("");
@@ -7173,7 +7194,7 @@ function WaitlistTab({ btnRed, btnGhost, inp, lbl }) {
     return d;
   };
 
-  const load = () => call("GET").then(d => { setData(d); if (d.launch_at) setLaunchAt(d.launch_at); if (d.launch_insider_at) setInsiderAt(d.launch_insider_at); if (d.insider_closes_at) { setInsiderClosesAt(d.insider_closes_at); try { localStorage.setItem("guInsiderClosesAt", d.insider_closes_at); } catch {} } }).catch(e => setMsg({ ok: false, text: e.message }));
+  const load = () => call("GET").then(d => { setData(interest ? { ...d, entries: (d.entries || []).filter(e => !e.has_account) } : d); if (d.launch_at) setLaunchAt(d.launch_at); if (d.launch_insider_at) setInsiderAt(d.launch_insider_at); if (d.insider_closes_at) { setInsiderClosesAt(d.insider_closes_at); try { localStorage.setItem("guInsiderClosesAt", d.insider_closes_at); } catch {} } }).catch(e => setMsg({ ok: false, text: e.message }));
   useEffect(() => { load(); }, []);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
 
@@ -7221,13 +7242,14 @@ function WaitlistTab({ btnRed, btnGhost, inp, lbl }) {
   return (
     <div style={{ maxWidth: 760 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 8, flexWrap: "wrap" }}>
-        <h2 style={{ fontFamily: "'Cormorant Garamond', serif", fontWeight: 700, fontSize: 32, color: "#161616", margin: 0 }}>Waitlist</h2>
+        <h2 style={{ fontFamily: "'Cormorant Garamond', serif", fontWeight: 700, fontSize: 32, color: "#161616", margin: 0 }}>{interest ? "Interest list" : "Waitlist"}</h2>
         <a href="/waitlist" target="_blank" rel="noreferrer" style={{ background: "transparent", color: "#b80101", border: "1px solid #b8010150", borderRadius: 8, padding: "7px 14px", fontFamily: "'DM Sans', sans-serif", fontWeight: 800, fontSize: 12, textDecoration: "none" }}>See the waitlist page ↗</a>
       </div>
-      <p style={{ color: "#666666", fontSize: 13, marginBottom: 28 }}>Who's waiting, what they'll pay, and the countdown to launch.</p>
+      <p style={{ color: "#666666", fontSize: 13, marginBottom: 28 }}>{interest ? "Everyone who said they're interested and doesn't have an account yet. Members are on the Members tab; funnel sign-ups are on the Funnel tab." : "Who's waiting, what they'll pay, and the countdown to launch."}</p>
 
       {msg && <div style={{ background: msg.ok ? "#eef7ee" : "#fdf0f0", border: `1px solid ${msg.ok ? "#22c55e40" : "#b8010140"}`, color: msg.ok ? "#22c55e" : "#ff6b6b", borderRadius: 10, padding: "12px 18px", fontSize: 13, fontFamily: "'DM Sans', sans-serif", marginBottom: 16 }}>{msg.text}</div>}
 
+      {!interest && <>
       {/* Two launch timelines */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))", gap: 16, marginBottom: 20 }}>
         {[
@@ -7286,6 +7308,8 @@ function WaitlistTab({ btnRed, btnGhost, inp, lbl }) {
         </div>
       </div>
 
+      </>}
+
       {/* List filter + CSV export */}
       <div style={{ display: "flex", gap: 8, marginBottom: 16, flexWrap: "wrap", alignItems: "center" }}>
         {entries.length > 0 && (
@@ -7329,7 +7353,7 @@ function WaitlistTab({ btnRed, btnGhost, inp, lbl }) {
             .gu-wl-stats > * { min-width: 0; }
             @media (max-width: 760px) { .gu-wl-stats { grid-template-columns: 1fr 1fr; } .gu-wl-stats > div:nth-of-type(3) { grid-column: 1 / -1; grid-row: 1; } .gu-wl-stats > div:nth-of-type(4) { grid-column: 1 / -1; } }
           `}</style>
-            {statCard("On the waitlist", allEntries.length, "both lists")}
+            {statCard(interest ? "On the interest list" : "On the waitlist", allEntries.length, interest ? "no account yet" : "both lists")}
             {statCard("Anticipated MRR", money(mrrFit), "each joins the plan their budget fits")}
             {(() => {
               const GOAL = 150000; // the waitlist target: $150K ARR
@@ -7351,6 +7375,7 @@ function WaitlistTab({ btnRed, btnGhost, inp, lbl }) {
         );
       })()}
 
+      {!interest && <>
       {/* The launch drip runs itself off the countdown dates */}
       <div style={section}>
         <div style={heading}>Launch Emails — Automatic</div>
@@ -7387,6 +7412,8 @@ function WaitlistTab({ btnRed, btnGhost, inp, lbl }) {
           Every send is once-ever per person ({(data.entries || []).filter(e => e.recommended_notified).length} of {(data.entries || []).length} have their recommendation email, {(data.entries || []).filter(e => e.launched_notified).length} have their launch email). Sends land in the record below. Preview every email from the Email tab; changing a launch date shifts the whole schedule with it.
         </p>
       </div>
+
+      </>}
 
       {/* Sent Emails — the permanent record */}
       {(data.email_log || []).length > 0 && (
@@ -8174,7 +8201,7 @@ function SignupModal({ onClose, defaultTier = "Free" }) {
 
 export default function App() {
   const [siteUnlocked, setSiteUnlocked] = useState(() => sessionStorage.getItem("siteUnlocked") === "true");
-  const PAGES = ["home", "courses", "about", "pricing", "lunchlearn", "contact", "community", "membership", "resources", "admin-users", "admin-referrals", "admin-waitlist", "admin-funnel", "admin-email", "admin-courses", "admin-retainers", "admin-bookings", "admin-drops", "admin-revenue", "admin-status", "admin-shop", "admin-contacts", "admin-office", "admin-invites", "admin-team", "advisory", "shop", "officehours", "terms", "privacy", "partner", "partner-interest", "refer", "support", "glossary", "library", "cohort", "get-started", "doc", "go/playbook", "go/lunch", "go/intake", "go/call", "go/project-intake"];
+  const PAGES = ["home", "courses", "about", "pricing", "lunchlearn", "contact", "community", "membership", "resources", "admin-users", "admin-referrals", "admin-waitlist", "admin-lists", "admin-funnel", "admin-email", "admin-courses", "admin-retainers", "admin-bookings", "admin-drops", "admin-revenue", "admin-status", "admin-shop", "admin-contacts", "admin-office", "admin-invites", "admin-team", "advisory", "shop", "officehours", "terms", "privacy", "partner", "partner-interest", "refer", "support", "glossary", "library", "cohort", "get-started", "doc", "go/playbook", "go/lunch", "go/intake", "go/call", "go/project-intake"];
   const pathPage = () => {
     const p = window.location.pathname.replace(/^\/+|\/+$/g, "");
     if (!p) return "home";
@@ -8919,6 +8946,7 @@ export default function App() {
       {member?.role === "admin" && activePage === "admin-invites" && <TeamPage><ReferralTab mode="invites" btnRed={TA.btnRed} btnGhost={TA.btnGhost} inp={TA.inp} lbl={TA.lbl} /></TeamPage>}
       {member?.role === "admin" && activePage === "admin-team" && <TeamPage><UsersTab teamOnly btnRed={TA.btnRed} btnGhost={TA.btnGhost} inp={TA.inp} lbl={TA.lbl} /></TeamPage>}
       {member?.role === "admin" && activePage === "admin-funnel" && <TeamPage><FunnelLeadsPage /></TeamPage>}
+      {member?.role === "admin" && activePage === "admin-lists" && <TeamPage><ListsPage btnRed={TA.btnRed} btnGhost={TA.btnGhost} inp={TA.inp} lbl={TA.lbl} /></TeamPage>}
       {member?.role === "admin" && activePage === "admin-waitlist" && <TeamPage><WaitlistTab btnRed={TA.btnRed} btnGhost={TA.btnGhost} inp={TA.inp} lbl={TA.lbl} /></TeamPage>}
       {member?.role === "admin" && activePage === "admin-email" && <TeamPage><EmailTab btnRed={TA.btnRed} btnGhost={TA.btnGhost} inp={TA.inp} lbl={TA.lbl} /></TeamPage>}
       {member?.role === "admin" && activePage === "admin-courses" && <TeamPage><CourseAttachmentsAdmin btnRed={TA.btnRed} btnGhost={TA.btnGhost} inp={TA.inp} lbl={TA.lbl} /></TeamPage>}

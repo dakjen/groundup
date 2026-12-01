@@ -354,7 +354,9 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       if (!admin) return res.status(401).json({ error: 'Unauthorized' });
       // Funnel sign-ups live on Funnel Leads, not the waitlist (Dakotah, Nov 30)
-      const entries = await sql`SELECT * FROM waitlist WHERE COALESCE(list, 'insider') <> 'funnel' ORDER BY created_at DESC`;
+      // has_account: the Interest list (admin Lists page) leaves out anyone who already made an account (Dakotah, Dec 1)
+      const entries = await sql`SELECT w.*, EXISTS (SELECT 1 FROM users u WHERE LOWER(u.email) = LOWER(w.email)) AS has_account
+        FROM waitlist w WHERE COALESCE(w.list, 'insider') <> 'funnel' ORDER BY w.created_at DESC`;
       const partyRows = await sql`SELECT key, value FROM settings WHERE key IN ('launch_party_details', 'launch_party_rsvp')`;
       const [wdRow] = await sql`SELECT value FROM settings WHERE key = 'insider_window_days'`;
       const insider_window_days = parseInt(wdRow?.value, 10) || 5;
