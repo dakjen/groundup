@@ -40,6 +40,20 @@ const STAGE_KEYS = [["phone", "Phone"], ["stage", "Where they are"], ["about", "
 // listsMode (admin Lists page, Dakotah, Dec 1): each person sits on one list,
 // and the Members list is the final destination, so anyone with an account is
 // left off here. "Became members" still counts them, to show what converted.
+function mergePeople(leads) {
+  const by = new Map();
+  for (const l of leads) {   // newest first from the API
+    const k = String(l.email || "").toLowerCase();
+    const p = by.get(k);
+    if (!p) { by.set(k, { ...l, came_fors: [l.came_for], details: { ...(l.details || {}) } }); continue; }
+    if (!p.came_fors.includes(l.came_for)) p.came_fors.push(l.came_for);
+    for (const [dk, dv] of Object.entries(l.details || {})) if (p.details[dk] === undefined || p.details[dk] === "") p.details[dk] = dv;
+    if (l.status === "started_payment") p.status = "started_payment";
+    if (new Date(l.created_at) < new Date(p.first_at || p.created_at)) p.first_at = l.created_at;
+  }
+  return [...by.values()];
+}
+
 export default function FunnelLeadsPage({ listsMode = false }) {
   const [leads, setLeads] = useState(null);
   const [err, setErr] = useState(null);
@@ -52,15 +66,18 @@ export default function FunnelLeadsPage({ listsMode = false }) {
       .catch(e => { setErr(e.message); setLeads([]); });
   }, []);
 
-  const everyone = leads || [];
+  // One card per person (Dakotah, Dec 1: "this still isn't adding up"). Someone
+  // who took the quiz and asked for a call was two cards; now their sign-ups
+  // merge into one card with a badge for each, and every count is people.
+  const everyone = mergePeople(leads || []);
   const all = listsMode ? everyone.filter(l => !l.user_id) : everyone;
-  const counts = all.reduce((m, l) => { m[l.came_for] = (m[l.came_for] || 0) + 1; return m; }, {});
-  const shown = filter === "all" ? all : filter === "unpaid" ? all.filter(l => l.status === "started_payment") : all.filter(l => l.came_for === filter);
-  const people = new Set(all.map(l => l.email)).size;
+  const counts = all.reduce((m, l) => { for (const c of l.came_fors) m[c] = (m[c] || 0) + 1; return m; }, {});
+  const shown = filter === "all" ? all : filter === "unpaid" ? all.filter(l => l.status === "started_payment") : all.filter(l => l.came_fors.includes(filter));
+  const people = all.length;
   const becameMembers = new Set(everyone.filter(l => l.tier && l.tier !== "Free" && l.membership_status === "active").map(l => l.email)).size;
 
   const csv = () => {
-    const rows = shown.map(l => [l.name, l.email, (CAME_FOR[l.came_for] || {}).label || l.came_for, (STATUS[l.status] || {}).label || l.status, when(l.created_at), fromWhere(l.acquisition),
+    const rows = shown.map(l => [l.name, l.email, l.came_fors.map(c => (CAME_FOR[c] || {}).label || c).join(" + "), (STATUS[l.status] || {}).label || l.status, when(l.created_at), fromWhere(l.acquisition),
       l.details?.phone || "", l.details?.stage || "", l.details?.about || "", l.details?.read || "",
       l.user_id ? "Yes" : "No", l.tier && l.tier !== "Free" ? (TIER_NAME[l.tier] || l.tier) : "", l.rsvps || 0]);
     const out = [["Name", "Email", "Came for", "Status", "Date (ET)", "Came from", "Phone", "Where they are", "What they told us", "Quiz read", "Has account", "Member plan", "Lunch & Learn RSVPs"], ...rows]
@@ -89,7 +106,7 @@ export default function FunnelLeadsPage({ listsMode = false }) {
       ) : (
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 10, marginBottom: 16 }}>
-            {[["People", people], ["Free seats", counts.free_seat || 0], ["Started payment, didn't finish", all.filter(l => l.status === "started_payment").length], ["Became members", becameMembers]].map(([t, n]) => (
+            {[["People", people], ["Free seats", counts.free_seat || 0], ["Started payment, didn't finish", all.filter(l => l.status === "started_payment").length], [listsMode ? "Moved to Members (not in these counts)" : "Became members", becameMembers]].map(([t, n]) => (
               <div key={t} style={{ background: "#ffffff", border: "1px solid #e6e0d6", borderRadius: 12, padding: "14px 16px" }}>
                 <div style={{ fontSize: 10.5, color: "#8a8a8a", fontWeight: 700, letterSpacing: "1px", textTransform: "uppercase", fontFamily: font, marginBottom: 6 }}>{t}</div>
                 <div style={{ fontFamily: serif, fontWeight: 700, fontSize: 28, color: "#161616", lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>{n}</div>
@@ -108,26 +125,25 @@ export default function FunnelLeadsPage({ listsMode = false }) {
           {shown.length === 0 ? (
             <div style={{ background: "#ffffff", border: "1px solid #e6e0d6", borderRadius: 12, padding: 32, textAlign: "center", color: "#9a9a9a", fontSize: 13, fontFamily: font }}>No funnel leads here yet.</div>
           ) : shown.map(l => {
-            const cf = CAME_FOR[l.came_for] || { label: l.came_for };
             const st = STATUS[l.status] || STATUS.signed_up;
             const member = l.tier && l.tier !== "Free" && l.membership_status === "active";
             const isOpen = open === l.id;
             const extra = STAGE_KEYS.filter(([k]) => l.details?.[k]);
             const answers = Array.isArray(l.details?.answers) ? l.details.answers : [];
             return (
-              <div key={l.id} style={{ background: "#ffffff", border: "1px solid " + (isOpen ? "#b8010150" : "#e6e0d6"), borderRadius: 12, padding: "14px 16px", marginBottom: 8 }}>
+              <div key={l.email || l.id} style={{ background: "#ffffff", border: "1px solid " + (isOpen ? "#b8010150" : "#e6e0d6"), borderRadius: 12, padding: "14px 16px", marginBottom: 8 }}>
                 <div onClick={() => setOpen(isOpen ? null : l.id)} style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", gap: "8px 14px", cursor: "pointer" }}>
                   <div style={{ flex: "1 1 200px", minWidth: 0 }}>
                     <div style={{ color: "#161616", fontSize: 15, fontWeight: 800, fontFamily: font }}>{l.name || "(no name)"} <span style={{ color: "#9a9a9a", fontSize: 11, display: "inline-block", transform: isOpen ? "rotate(180deg)" : "none" }}>▾</span></div>
                     <div style={{ color: "#777777", fontSize: 12.5, fontFamily: font, overflowWrap: "anywhere" }}>{l.email}</div>
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
-                    <span style={{ background: "#fbeaea", color: "#8a0000", fontSize: 11.5, fontWeight: 800, fontFamily: font, borderRadius: 99, padding: "4px 10px" }}>{cf.label}{cf.price ? ` · ${cf.price}` : ""}</span>
+                    {l.came_fors.map(c => { const b = CAME_FOR[c] || { label: c }; return <span key={c} style={{ background: "#fbeaea", color: "#8a0000", fontSize: 11.5, fontWeight: 800, fontFamily: font, borderRadius: 99, padding: "4px 10px" }}>{b.label}{b.price ? ` · ${b.price}` : ""}</span>; })}
                     <span style={{ background: st.bg, color: st.color, fontSize: 11.5, fontWeight: 800, fontFamily: font, borderRadius: 99, padding: "4px 10px" }}>{st.label}</span>
                   </div>
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 8, color: "#666666", fontSize: 12, fontFamily: font }}>
-                  <span>{when(l.created_at)}</span>
+                  <span>{l.first_at ? `First came in ${when(l.first_at)} · latest ${when(l.created_at)}` : when(l.created_at)}</span>
                   <span>From: {fromWhere(l.acquisition)}</span>
                   <span>{member ? <strong style={{ color: "#13703a" }}>Member · {TIER_NAME[l.tier] || l.tier}</strong> : l.user_id ? "Has an account, no plan" : "No account"}</span>
                   {l.rsvps > 0 && <span>RSVPed to {l.rsvps} Lunch &amp; Learn{l.rsvps === 1 ? "" : "s"}</span>}
