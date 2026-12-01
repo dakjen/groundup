@@ -8469,6 +8469,8 @@ export default function App() {
   useEffect(() => {
     if (!launchAt || new Date(launchAt).getTime() > Date.now() || Date.now() > new Date("2027-01-01T05:00:00Z").getTime()) return;
     if (String(activePage || "").startsWith("go/")) return;
+    // Arriving from an email's sign-up link: that link opens its own plan popup.
+    if (new URLSearchParams(window.location.search).get("join")) { try { localStorage.setItem("guLiveSeen", "1"); } catch {} return; }
     if (member && ((member.role && member.role !== "member") || (member.tier && member.tier !== "Free"))) return;
     try { if (localStorage.getItem("guLiveSeen")) return; } catch {}
     const t = setTimeout(() => { setLiveNow(true); try { localStorage.setItem("guLiveSeen", "1"); } catch {} }, 1200);
