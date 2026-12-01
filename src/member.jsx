@@ -483,6 +483,33 @@ export function FoundingWelcomeModal({ user, seats, launchAt, onPlans, onClose }
 // Arriving from a launch email (/?join=1), before any account exists: the
 // welcome. One button opens Create Account with their plan pre-selected; the
 // other closes it and leaves the plans on the page behind.
+// "We're fully live" (Dakotah, Dec 1, 2026): once per browser, to visitors and
+// free accounts, from the public launch through December. Paid members get the
+// Announcements post instead.
+export function LiveNowModal({ signedIn, onPlans, onSignup, onClose }) {
+  return (
+    <div style={{ position: "fixed", inset: 0, zIndex: 330, background: "rgba(0,0,0,0.88)", backdropFilter: "blur(8px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, overflowY: "auto" }} {...backdropClose(onClose)}>
+      <div style={{ background: "#0d0404", border: "1px solid #b8010166", borderRadius: 18, padding: "clamp(24px,4vw,40px)", width: "100%", maxWidth: 520, position: "relative", boxShadow: "0 30px 80px rgba(0,0,0,0.7)" }}>
+        <button onClick={onClose} aria-label="Close" style={{ position: "absolute", top: 14, right: 16, background: "none", border: "none", color: "#8a7070", fontSize: 20, cursor: "pointer" }}>✕</button>
+        <div style={{ fontSize: 10, color: "#e0c4c4", fontWeight: 800, letterSpacing: "3px", textTransform: "uppercase", fontFamily: font, marginBottom: 12 }}>✦ Open as of December 1</div>
+        <h2 style={{ fontFamily: serif, fontWeight: 700, fontSize: "clamp(28px,4.5vw,38px)", color: "#f5e8e8", margin: "0 0 12px", lineHeight: 1.1 }}>GroundUp is fully live.</h2>
+        <p style={{ color: "#c8a8a8", fontSize: 14.5, fontFamily: font, lineHeight: 1.75, margin: "0 0 10px" }}>
+          The courses, the live sessions with Dr. Merritt, and the community are open to everyone now.
+        </p>
+        <p style={{ color: "#c8a8a8", fontSize: 14.5, fontFamily: font, lineHeight: 1.75, margin: "0 0 22px" }}>
+          {signedIn ? "Pick the plan that fits where you are, and get started today." : "Make your account to get started. Every plan is open, including a free account."}
+        </p>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button onClick={onPlans} style={btnRed}>See the plans →</button>
+          {signedIn
+            ? <button onClick={onClose} style={{ ...btnGhost, color: "#e0c4c4", borderColor: "#e0c4c450" }}>Close</button>
+            : <button onClick={onSignup} style={{ ...btnGhost, color: "#e0c4c4", borderColor: "#e0c4c450" }}>Create a free account</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // Shown to someone who arrives on an invite link the team opened early (Dr.
 // Merritt's): they may make a free account now and start a 14-day trial of one course.
 export function TrialInviteModal({ from, onStart, onClose }) {

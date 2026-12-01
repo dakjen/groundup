@@ -5,7 +5,7 @@ import { pollVisible } from "./poll.js";
 import { FunnelPage } from "./funnels.jsx";
 import { GetStartedPage } from "./getstarted.jsx";
 import { DocViewerPage } from "./docviewer.jsx";
-import { backdropClose, guUpload, PasswordInput, AuthModal, OnboardingFlow, FoundingWelcomeModal, InsiderWelcomeModal, TrialInviteModal, FOUNDING_PERKS, ResetPasswordModal, WaitlistForm, ResourcesPage, LibraryPage, MyCohortPage, RetainerPage, AdvisoryAdminPage, BookingsAdminPage, DropsAdminPage, MemberPage, CommunityPage, TierBadge, BadgeChips, TIER_RANK, TIER_LABELS, DEV_PHASES, firstName, getMember, getMemberToken, saveMember, clearMember } from "./member.jsx";
+import { backdropClose, guUpload, PasswordInput, AuthModal, OnboardingFlow, FoundingWelcomeModal, InsiderWelcomeModal, TrialInviteModal, LiveNowModal, FOUNDING_PERKS, ResetPasswordModal, WaitlistForm, ResourcesPage, LibraryPage, MyCohortPage, RetainerPage, AdvisoryAdminPage, BookingsAdminPage, DropsAdminPage, MemberPage, CommunityPage, TierBadge, BadgeChips, TIER_RANK, TIER_LABELS, DEV_PHASES, firstName, getMember, getMemberToken, saveMember, clearMember } from "./member.jsx";
 import FunnelLeadsPage from "./funnelleads.jsx";
 
 // True on the founding close day, Friday Nov 20, 2026, by the Eastern calendar.
@@ -8417,6 +8417,7 @@ export default function App() {
   // An invite link the team opened early (Dr. Merritt's): its guests may make
   // a free account before Dec 1 and start their 14-day one-course trial.
   const [trialInvite, setTrialInvite] = useState(null);
+  const [liveNow, setLiveNow] = useState(false);
   useEffect(() => {
     let code = "";
     try { code = localStorage.getItem("guRef") || ""; } catch {}
@@ -8462,6 +8463,17 @@ export default function App() {
   // cannot join, so the homepage keeps selling the waitlist even though the
   // doors are open to insiders and the waitlist (Dakotah, Nov 9, 2026).
   const publicPrelaunch = launchAt ? new Date(launchAt).getTime() > Date.now() : prelaunch;
+  // "We're fully live" popup (Dakotah, Dec 1): once per browser, after the public
+  // launch and through December, for visitors and free accounts. Not on the
+  // funnel pages (/go/...), which carry their own offer, nor for the team.
+  useEffect(() => {
+    if (!launchAt || new Date(launchAt).getTime() > Date.now() || Date.now() > new Date("2027-01-01T05:00:00Z").getTime()) return;
+    if (String(activePage || "").startsWith("go/")) return;
+    if (member && ((member.role && member.role !== "member") || (member.tier && member.tier !== "Free"))) return;
+    try { if (localStorage.getItem("guLiveSeen")) return; } catch {}
+    const t = setTimeout(() => { setLiveNow(true); try { localStorage.setItem("guLiveSeen", "1"); } catch {} }, 1200);
+    return () => clearTimeout(t);
+  }, [launchAt, activePage, member]);
   const [contentAgreed, setContentAgreed] = useState(() => sessionStorage.getItem("contentAgreed") === "true");
   const [showAgreement, setShowAgreement] = useState(false);
   const [pendingPage, setPendingPage] = useState(null);
@@ -8798,6 +8810,7 @@ export default function App() {
       {onboarding && <OnboardingFlow pending={onboarding} onDone={(user) => { setOnboarding(null); setMember(user); sessionStorage.setItem("currentUser", JSON.stringify({ name: user.name, email: user.email, tier: user.tier })); setCurrentUser({ name: user.name, email: user.email, tier: user.tier }); welcomeOnce(user); }} />}
       {trialInvite && !member && !showSignup && !onboarding && <TrialInviteModal from={trialInvite.from} onStart={() => { setTrialInvite(null); setAuthMode("signup"); setSignupTier("Free"); setShowSignup(true); }} onClose={() => setTrialInvite(null)} />}
       {insiderWelcome && !member && <InsiderWelcomeModal seats={foundingSeats} onChoose={() => { const p = insiderWelcome.plan; setInsiderWelcome(null); openSignup(p); }} onClose={() => setInsiderWelcome(null)} />}
+      {liveNow && !showSignup && !onboarding && !foundingWelcome && !insiderWelcome && !trialInvite && <LiveNowModal signedIn={!!member} onPlans={() => { setLiveNow(false); navigateTo("pricing"); }} onSignup={() => { setLiveNow(false); openSignup("Free"); }} onClose={() => setLiveNow(false)} />}
       {foundingWelcome && <FoundingWelcomeModal user={foundingWelcome} seats={foundingSeats} launchAt={insiderAt} onPlans={() => { setFoundingWelcome(null); navigateTo("pricing"); }} onClose={() => setFoundingWelcome(null)} />}
       {showSignup && <AuthModal allowSignup={!prelaunch} startMode={authMode} onClose={() => { setShowSignup(false); setAuthMode("signup"); }} defaultTier={signupTier} onSignupIntent={(creds) => { setShowSignup(false); setOnboarding(creds); }} onAuthed={(user, how) => { setMember(user); setShowSignup(false); if (user.role === "admin") { sessionStorage.setItem("adminToken", localStorage.getItem("guToken") || ""); } else { sessionStorage.removeItem("adminToken"); sessionStorage.removeItem("isAdmin"); setIsAdmin(false); } sessionStorage.setItem("currentUser", JSON.stringify({ name: user.name, email: user.email, tier: user.tier })); setCurrentUser({ name: user.name, email: user.email, tier: user.tier }); }} />}
       {trialBanner && (
