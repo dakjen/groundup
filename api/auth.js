@@ -53,6 +53,10 @@ export default async function handler(req, res) {
         [user] = await loadUser();
       }
       if (!user) return res.status(401).json({ error: 'Account not found' });
+      // Activity log: came back while still signed in (team accounts skipped)
+      if ((user.role || 'member') !== 'admin' && session.role !== 'admin') {
+        try { const { logVisit } = await import('./_activity.js'); await logVisit(sql, user.id); } catch {}
+      }
       // Active one-time passes: course_id 'all' or 'mc1'..'mc7', unexpired
       user.entitlements = await sql`SELECT course_id, expires_at, source FROM entitlements WHERE user_id = ${user.id} AND (expires_at IS NULL OR expires_at > NOW())`;
       // 14-day one-course trial: earned by being first-10 on the waitlist or by
@@ -474,6 +478,9 @@ export default async function handler(req, res) {
       // Signed, tied to this address, and good for 12 hours — so the next
       // sign-in on this device goes straight through.
       const mfaToken = signToken({ mfa: cleanEmail }, 12 * 60 * 60 * 1000);
+      if ((user.role || 'member') !== 'admin') {
+        try { const { logActivity } = await import('./_activity.js'); await logActivity(sql, user.id, 'sign_in', { skipTeamCheck: true }); } catch {}
+      }
       return res.json({ user: safe, token, mfa_token: mfaToken });
     }
 
@@ -574,6 +581,15 @@ export default async function handler(req, res) {
          <div style="background:#faf7f7;border:1px solid #e5dccf;border-radius:10px;padding:16px 20px;color:#444444;font-size:14px;line-height:1.8;white-space:pre-wrap;">${esc(message)}</div>
          <p style="color:#7a5050;font-size:12px;margin-top:14px;">Reply directly to this email's sender address? No — reply to ${esc(from)}.</p>`);
       return ok ? res.json({ success: true }) : res.status(502).json({ error: 'Ticket failed to send — email the team at groundup@dakjencreative.com' });
+    }
+
+    // Activity log from the member's browser: pages opened, lessons opened,
+    // and how long a lesson stayed on screen. Team accounts are skipped.
+    if (action === 'track') {
+      const session = getSession(req);
+      if (!session || !session.uid || session.role === 'admin') return res.json({ ok: true });
+      try { const { trackFromClient } = await import('./_activity.js'); return res.json(await trackFromClient(sql, session.uid, req.body || {})); }
+      catch (e) { console.error('track failed', e.message); return res.json({ ok: false }); }
     }
 
     if (action === 'capture_event') {

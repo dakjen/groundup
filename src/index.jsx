@@ -7,6 +7,7 @@ import { GetStartedPage } from "./getstarted.jsx";
 import { DocViewerPage } from "./docviewer.jsx";
 import { backdropClose, guUpload, PasswordInput, AuthModal, OnboardingFlow, FoundingWelcomeModal, InsiderWelcomeModal, TrialInviteModal, LiveNowModal, FOUNDING_PERKS, ResetPasswordModal, WaitlistForm, ResourcesPage, LibraryPage, MyCohortPage, RetainerPage, AdvisoryAdminPage, BookingsAdminPage, DropsAdminPage, MemberPage, CommunityPage, TierBadge, BadgeChips, TIER_RANK, TIER_LABELS, DEV_PHASES, firstName, getMember, getMemberToken, saveMember, clearMember } from "./member.jsx";
 import FunnelLeadsPage from "./funnelleads.jsx";
+import ActivityPage from "./activity.jsx";
 
 // True on the founding close day, Friday Nov 20, 2026, by the Eastern calendar.
 // ?lastday=1 shows the pop-up on any day, for checking it.
@@ -235,6 +236,23 @@ function LessonChart({ chart, color }) {
 function ProtectedContent({ email, label, exempt, children }) {
   const labelRef = useRef(label);
   labelRef.current = label;
+  // Activity log: this lesson was opened, and how long it stayed on screen
+  // (counted only while the tab is visible). Saved every 30 seconds and when
+  // they leave, so a closed tab still keeps its time. Team accounts skipped.
+  useEffect(() => {
+    if (exempt || !label) return;
+    const token = getMemberToken();
+    if (!token) return;
+    const post = (body, keepalive = false) => fetch("/api/auth", { method: "POST", keepalive, headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify({ action: "track", ...body }) });
+    let id = null, seconds = 0, sent = 0, alive = true;
+    post({ kind: "lesson_open", label, path: window.location.pathname }).then(r => r.json()).then(j => { if (alive) id = j.id || null; }).catch(() => {});
+    const save = (keepalive) => { if (id && seconds > sent) { sent = seconds; post({ kind: "lesson_read", id, seconds }, keepalive).catch(() => {}); } };
+    const tick = setInterval(() => { if (document.visibilityState === "visible") seconds++; if (seconds - sent >= 30) save(false); }, 1000);
+    const onHide = () => save(true);
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("pagehide", onHide);
+    return () => { alive = false; clearInterval(tick); document.removeEventListener("visibilitychange", onHide); window.removeEventListener("pagehide", onHide); save(true); };
+  }, [label, exempt]);
   // Team accounts are exempt from all of it (Dakotah, Nov 10, 2026): no blocking,
   // no reporting, no veil, no watermark. Protection is for members.
   useEffect(() => {
@@ -1083,7 +1101,7 @@ function GULogo({ size = 40, light = false }) {
 
 // One name per page, used by the menu AND by the back button, so a back button
 // always reads exactly like the menu item for the page it returns to.
-const PAGE_LABELS = { home: "Home", "get-started": "Get started", courses: "Courses", about: "About", pricing: "Pricing", lunchlearn: "Lunch & Learns", officehours: "Office Hours", contact: "Book with Dr. Gina", support: "Contact Us", glossary: "Glossary", community: "Community", library: "The Library", membership: "Membership", resources: "Resources", advisory: "Advisory", cohort: "My Cohort", shop: "Shop", refer: "Refer", partner: "Partner", "partner-interest": "Partner", terms: "Terms", privacy: "Privacy", doc: "Document", "admin-users": "Users", "admin-contacts": "Contacts", "admin-waitlist": "Waitlist", "admin-lists": "Lists", "admin-funnel": "Funnel Leads", "admin-referrals": "Referrals", "admin-invites": "Gifts & Invites", "admin-retainers": "Advisory Clients", "admin-bookings": "Intake & Bookings", "admin-office": "Office Hours", "admin-revenue": "Revenue", "admin-drops": "Lesson Drops", "admin-email": "Email", "admin-team": "Team", "admin-shop": "Shop", "admin-courses": "All Courses", "admin-status": "System Status" };
+const PAGE_LABELS = { home: "Home", "get-started": "Get started", courses: "Courses", about: "About", pricing: "Pricing", lunchlearn: "Lunch & Learns", officehours: "Office Hours", contact: "Book with Dr. Gina", support: "Contact Us", glossary: "Glossary", community: "Community", library: "The Library", membership: "Membership", resources: "Resources", advisory: "Advisory", cohort: "My Cohort", shop: "Shop", refer: "Refer", partner: "Partner", "partner-interest": "Partner", terms: "Terms", privacy: "Privacy", doc: "Document", "admin-users": "Users", "admin-contacts": "Contacts", "admin-waitlist": "Waitlist", "admin-lists": "Lists", "admin-activity": "Activity", "admin-funnel": "Funnel Leads", "admin-referrals": "Referrals", "admin-invites": "Gifts & Invites", "admin-retainers": "Advisory Clients", "admin-bookings": "Intake & Bookings", "admin-office": "Office Hours", "admin-revenue": "Revenue", "admin-drops": "Lesson Drops", "admin-email": "Email", "admin-team": "Team", "admin-shop": "Shop", "admin-courses": "All Courses", "admin-status": "System Status" };
 
 function Nav({ activePage, setActivePage, onLogoClick, onSignUp, onSignOut, member, unread = 0, dots = {} }) {
   // A red dot on a team menu item (and its group) when something there is waiting, e.g. an advisory message
@@ -1124,8 +1142,8 @@ function Nav({ activePage, setActivePage, onLogoClick, onSignUp, onSignOut, memb
     { label: "GroundUp", items: [["courses", "Courses"], ["community", "Community"], ["resources", "Resources"]] },
     { label: "Advisory", items: [["admin-retainers", "Advisory Clients"], ["admin-bookings", "Intake & Bookings"]] },
     { label: launched ? "Users" : "Waitlist", items: launched
-      ? [["admin-lists", "Lists"], ["admin-contacts", "Contacts"], ["admin-referrals", "Referrals"], ["admin-invites", "Gifts & Invites"]]
-      : [["admin-waitlist", "Waitlist"], ["admin-funnel", "Funnel Leads"], ["admin-contacts", "Contacts"], ["admin-users", "Users"], ["admin-referrals", "Referrals"], ["admin-invites", "Gifts & Invites"]] },
+      ? [["admin-lists", "Lists"], ["admin-activity", "Activity"], ["admin-contacts", "Contacts"], ["admin-referrals", "Referrals"], ["admin-invites", "Gifts & Invites"]]
+      : [["admin-waitlist", "Waitlist"], ["admin-activity", "Activity"], ["admin-funnel", "Funnel Leads"], ["admin-contacts", "Contacts"], ["admin-users", "Users"], ["admin-referrals", "Referrals"], ["admin-invites", "Gifts & Invites"]] },
     { label: "Events", items: [["lunchlearn", "Lunch & Learns"], ["admin-office", "Office Hours"]] },
     { label: "Revenue", items: [["admin-revenue", "Revenue"]] },
     { label: "Admin", items: [["admin-drops", "Lesson Drops"], ["admin-email", "Email"], ["admin-team", "Team"], ["admin-shop", "Shop"], ["admin-courses", "All Courses"], ["admin-status", "System Status"]] },
@@ -8202,7 +8220,7 @@ function SignupModal({ onClose, defaultTier = "Free" }) {
 
 export default function App() {
   const [siteUnlocked, setSiteUnlocked] = useState(() => sessionStorage.getItem("siteUnlocked") === "true");
-  const PAGES = ["home", "courses", "about", "pricing", "lunchlearn", "contact", "community", "membership", "resources", "admin-users", "admin-referrals", "admin-waitlist", "admin-lists", "admin-funnel", "admin-email", "admin-courses", "admin-retainers", "admin-bookings", "admin-drops", "admin-revenue", "admin-status", "admin-shop", "admin-contacts", "admin-office", "admin-invites", "admin-team", "advisory", "shop", "officehours", "terms", "privacy", "partner", "partner-interest", "refer", "support", "glossary", "library", "cohort", "get-started", "doc", "go/playbook", "go/lunch", "go/intake", "go/call", "go/project-intake"];
+  const PAGES = ["home", "courses", "about", "pricing", "lunchlearn", "contact", "community", "membership", "resources", "admin-users", "admin-referrals", "admin-waitlist", "admin-lists", "admin-activity", "admin-funnel", "admin-email", "admin-courses", "admin-retainers", "admin-bookings", "admin-drops", "admin-revenue", "admin-status", "admin-shop", "admin-contacts", "admin-office", "admin-invites", "admin-team", "advisory", "shop", "officehours", "terms", "privacy", "partner", "partner-interest", "refer", "support", "glossary", "library", "cohort", "get-started", "doc", "go/playbook", "go/lunch", "go/intake", "go/call", "go/project-intake"];
   const pathPage = () => {
     const p = window.location.pathname.replace(/^\/+|\/+$/g, "");
     if (!p) return "home";
@@ -8305,6 +8323,14 @@ export default function App() {
   const [signupTier, setSignupTier] = useState("Free");
   const [authMode, setAuthMode] = useState("signup");
   const [member, setMember] = useState(() => getMember());
+  // Activity log (Dakotah, Dec 1, 2026): each page a signed-in member opens.
+  // The server skips team accounts and repeats of the same page within 10 minutes.
+  useEffect(() => {
+    if (!member || member.role === "admin") return;
+    const token = getMemberToken();
+    if (!token) return;
+    fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify({ action: "track", kind: "page", path: activePage, label: PAGE_LABELS[activePage] || activePage }) }).catch(() => {});
+  }, [activePage, member?.id]);
   // True once the member has been re-read from the server on this load, so the
   // questions gate below never acts on a stale copy from the browser.
   const [memberFresh, setMemberFresh] = useState(false);
@@ -8948,6 +8974,7 @@ export default function App() {
       {member?.role === "admin" && activePage === "admin-team" && <TeamPage><UsersTab teamOnly btnRed={TA.btnRed} btnGhost={TA.btnGhost} inp={TA.inp} lbl={TA.lbl} /></TeamPage>}
       {member?.role === "admin" && activePage === "admin-funnel" && <TeamPage><FunnelLeadsPage /></TeamPage>}
       {member?.role === "admin" && activePage === "admin-lists" && <TeamPage><ListsPage btnRed={TA.btnRed} btnGhost={TA.btnGhost} inp={TA.inp} lbl={TA.lbl} /></TeamPage>}
+      {member?.role === "admin" && activePage === "admin-activity" && <TeamPage><ActivityPage /></TeamPage>}
       {member?.role === "admin" && activePage === "admin-waitlist" && <TeamPage><WaitlistTab btnRed={TA.btnRed} btnGhost={TA.btnGhost} inp={TA.inp} lbl={TA.lbl} /></TeamPage>}
       {member?.role === "admin" && activePage === "admin-email" && <TeamPage><EmailTab btnRed={TA.btnRed} btnGhost={TA.btnGhost} inp={TA.inp} lbl={TA.lbl} /></TeamPage>}
       {member?.role === "admin" && activePage === "admin-courses" && <TeamPage><CourseAttachmentsAdmin btnRed={TA.btnRed} btnGhost={TA.btnGhost} inp={TA.inp} lbl={TA.lbl} /></TeamPage>}

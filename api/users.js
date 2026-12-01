@@ -47,6 +47,13 @@ export default async function handler(req, res) {
       return res.json({ contacts: list, total: list.length });
     }
 
+    // Activity log (admin Activity page): who signed in, came back, opened
+    // pages and lessons, and how long they read. ?user=<id> for one person.
+    if (req.method === 'GET' && req.query.activity === '1') {
+      const { activityReport } = await import('./_activity.js');
+      return res.json(await activityReport(sql, req.query.user || null));
+    }
+
     if (req.method === 'GET') {
       const users = await sql`
         SELECT id, name, email, tier, role, badge, membership_status, comped, badges, partner_slug, created_at, deal_profile,
