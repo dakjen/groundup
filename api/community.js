@@ -299,12 +299,22 @@ export default async function handler(req, res) {
     // GET ?resource=dm-threads — admin: list members who have DM threads
     if (req.method === 'GET' && req.query.resource === 'dm-threads') {
       if (!isAdminReq) return res.status(403).json({ error: 'Admins only' });
+      // Every Owner shows here as soon as they join, so the team can start a
+      // conversation (Dakotah, Dec 2, 2026), plus anyone else with an older thread.
+      // Threads with messages come first, newest on top; then Owners not yet
+      // messaged, by name. The team's own member-level test accounts are left out.
       const threads = await sql`
-        SELECT u.id, u.name, u.tier, u.deal_profile, MAX(d.created_at) AS last_at, COUNT(*) AS msg_count,
-          COUNT(*) FILTER (WHERE d.from_admin = FALSE AND d.created_at > COALESCE(t.seen_at, ${new Date(0).toISOString()}))::int AS unread
-        FROM dms d JOIN users u ON u.id = d.user_id
+        SELECT u.id, u.name, u.tier, u.deal_profile, MAX(d.created_at) AS last_at, COUNT(d.id)::int AS msg_count,
+          COUNT(d.id) FILTER (WHERE d.from_admin = FALSE AND d.created_at > COALESCE(t.seen_at, ${new Date(0).toISOString()}))::int AS unread
+        FROM users u
+        LEFT JOIN dms d ON d.user_id = u.id
         LEFT JOIN thread_seen t ON t.user_id = ${user.id} AND t.kind = 'dm' AND t.ref_id = u.id
-        GROUP BY u.id, u.name, u.tier, u.deal_profile, t.seen_at ORDER BY last_at DESC LIMIT 100`;
+        WHERE COALESCE(u.role, 'member') <> 'admin' AND u.email NOT LIKE '%@removed.groundup%'
+          AND (d.id IS NOT NULL OR (u.tier = 'Elite' AND u.membership_status = 'active'))
+          AND NOT EXISTS (SELECT 1 FROM users a WHERE a.role = 'admin'
+            AND regexp_replace(LOWER(TRIM(a.name)), '^dr[.]?[[:space:]]+', '') = regexp_replace(LOWER(TRIM(u.name)), '^dr[.]?[[:space:]]+', ''))
+        GROUP BY u.id, u.name, u.tier, u.deal_profile, t.seen_at
+        ORDER BY MAX(d.created_at) DESC NULLS LAST, u.name LIMIT 100`;
       return res.json({ threads });
     }
 
@@ -340,10 +350,11 @@ export default async function handler(req, res) {
         try {
           const [target] = await sql`SELECT name, email FROM users WHERE id = ${targetId}`;
           if (target) {
-            const mail = dmReplyEmail(target.name);
+            const [prior] = await sql`SELECT 1 FROM dms WHERE user_id = ${targetId} AND from_admin = FALSE LIMIT 1`;
+            const mail = dmReplyEmail(target.name, !prior);
             await sendEmail(target.email, mail.subject, mail.html);
           }
-          await sendPush(sql, [targetId], { title: 'The GroundUp team replied', body: text.slice(0, 140), url: '/community#dm', tag: 'dm:' + targetId });
+          await sendPush(sql, [targetId], { title: 'Message from the GroundUp team', body: text.slice(0, 140), url: '/community#dm', tag: 'dm:' + targetId });
         } catch (e) { console.error('dm email failed', e); }
       } else {
         // Member sent a DM → Dr. Merritt and the team both hear about it

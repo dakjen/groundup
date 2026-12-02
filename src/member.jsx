@@ -2617,6 +2617,7 @@ export function CommunityPage({ member, isAdmin, onSignIn }) {
   const [dmMsgs, setDmMsgs] = useState([]);
   const [dmDraft, setDmDraft] = useState("");
   const [dmThreads, setDmThreads] = useState([]);       // admin inbox
+  const [ownersOpen, setOwnersOpen] = useState(false);  // admin: the Owners dropdown under Direct Messages
   const [mentionable, setMentionable] = useState([]);  // who can be @-tagged
   // #tags: the tags used in the open channel become filter chips; clicking a
   // tag in a message filters to it.
@@ -2909,10 +2910,21 @@ export function CommunityPage({ member, isAdmin, onSignIn }) {
                 <span style={{ color: dmOpen ? "var(--gu-text2)" : "var(--gu-muted)", fontWeight: 700, fontSize: 13.5, fontFamily: font }}><Mail size={12} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} /> Dr. Merritt & Team</span>
               </button>
             )}
-            {isAdmin && dmThreads.length === 0 && <div style={{ color: "#c89a9a", fontSize: 12, fontFamily: font, padding: "0 12px" }}>No member DMs yet.</div>}
-            {isAdmin && dmThreads.map(t => (
+            {/* Team: every Owner, in an "Owners" dropdown, so a conversation can be
+                started before they write in (Dakotah, Dec 2, 2026). Unread replies
+                show on the dropdown while it is closed. */}
+            {isAdmin && (() => { const unreadAll = dmThreads.reduce((a, t) => a + (t.unread || 0), 0); return (
+              <button onClick={() => setOwnersOpen(o => !o)} aria-expanded={ownersOpen}
+                style={{ display: "flex", alignItems: "center", gap: 6, width: "100%", textAlign: "left", background: "transparent", border: "none", borderRadius: 6, padding: "9px 12px", cursor: "pointer" }}>
+                <span style={{ color: "var(--gu-muted)", fontWeight: 700, fontSize: 13.5, fontFamily: font }}><Mail size={12} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} /> Owners ({dmThreads.length})</span>
+                {!ownersOpen && unreadAll > 0 && <span style={{ background: "#b80101", color: "#fff", borderRadius: 99, fontSize: 10.5, fontWeight: 800, fontFamily: font, padding: "1px 7px", minWidth: 18, textAlign: "center" }}>{unreadAll}</span>}
+                <span style={{ marginLeft: "auto", color: "var(--gu-muted)", fontSize: 11, transform: ownersOpen ? "rotate(180deg)" : "none", transition: "transform .15s" }}>▾</span>
+              </button>
+            ); })()}
+            {isAdmin && ownersOpen && dmThreads.length === 0 && <div style={{ color: "#c89a9a", fontSize: 12, fontFamily: font, padding: "0 12px 0 28px" }}>No Owners yet.</div>}
+            {isAdmin && ownersOpen && dmThreads.map(t => (
               <button key={t.id} onClick={() => { setDmTarget(t); setDmOpen(true); setSidebarOpen(false); setDmThreads(ts => ts.map(x => x.id === t.id ? { ...x, unread: 0 } : x)); }}
-                style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", textAlign: "left", background: dmOpen && dmTarget?.id === t.id ? "#b80101" : "transparent", border: "none", borderRadius: 6, padding: "9px 12px", cursor: "pointer", marginBottom: 2 }}>
+                style={{ display: "flex", alignItems: "center", gap: 4, width: "100%", textAlign: "left", background: dmOpen && dmTarget?.id === t.id ? "#b80101" : "transparent", border: "none", borderRadius: 6, padding: "8px 12px 8px 28px", cursor: "pointer", marginBottom: 2 }}>
                 <span style={{ color: dmOpen && dmTarget?.id === t.id ? "var(--gu-text2)" : "var(--gu-muted)", fontWeight: 700, fontSize: 13.5, fontFamily: font }}><Mail size={12} style={{ display: "inline", verticalAlign: "middle", marginRight: 4 }} /> {t.name}</span>
                 <span style={{ marginLeft: 6, fontSize: 9, color: TIER_COLORS[t.tier], fontFamily: font, fontWeight: 800 }}>{(TIER_LABELS[t.tier] || t.tier).toUpperCase()}</span>
                 {!(dmOpen && dmTarget?.id === t.id) && t.unread > 0 && <span style={{ marginLeft: "auto", background: "#b80101", color: "#fff", borderRadius: 99, fontSize: 10.5, fontWeight: 800, fontFamily: font, padding: "1px 7px", minWidth: 18, textAlign: "center", flexShrink: 0 }}>{t.unread}</span>}

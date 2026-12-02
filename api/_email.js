@@ -299,13 +299,14 @@ export function captureReminderEmail(name) {
   };
 }
 
-export function dmReplyEmail(name) {
+// first = the team started the conversation (no message from the member yet)
+export function dmReplyEmail(name, first = false) {
   return {
-    subject: 'Dr. Merritt\\u2019s team replied to your message',
+    subject: first ? 'You have a message from Dr. Merritt’s team' : 'Dr. Merritt’s team replied to your message',
     html: `
-      <h2 style="color:#161616;font-size:24px;margin:0 0 16px;">You have a reply.</h2>
-      <p style="color:#444444;font-size:14px;line-height:1.8;">Hi ${firstName(name)} — Dr. Merritt's team responded to your direct message. Sign in to read it in your private thread.</p>
-      <a href="${siteUrl()}" style="display:inline-block;background:#b80101;color:#fff;border-radius:8px;padding:12px 26px;font-weight:bold;font-size:14px;text-decoration:none;margin-top:8px;">Read the Reply</a>`,
+      <h2 style="color:#161616;font-size:24px;margin:0 0 16px;">${first ? 'You have a message.' : 'You have a reply.'}</h2>
+      <p style="color:#444444;font-size:14px;line-height:1.8;">Hi ${firstName(name)} — ${first ? 'Dr. Merritt\'s team sent you a direct message' : 'Dr. Merritt\'s team responded to your direct message'}. Sign in to read it in your private thread.</p>
+      <a href="${siteUrl()}" style="display:inline-block;background:#b80101;color:#fff;border-radius:8px;padding:12px 26px;font-weight:bold;font-size:14px;text-decoration:none;margin-top:8px;">${first ? 'Read the Message' : 'Read the Reply'}</a>`,
   };
 }
 
