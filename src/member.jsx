@@ -1812,6 +1812,88 @@ function ManageMembershipCard({ member, rank }) {
         </button>
       </div>
       {err && <div style={{ color: "#ff6b6b", fontSize: 13, fontFamily: font, marginTop: 12 }}>{err}</div>}
+      <BillingDayPicker />
+    </div>
+  );
+}
+
+// Move the monthly payment to another day of the month (Dakotah, Dec 2, 2026).
+// The server holds the rule: days 1-28, monthly plans only, past-due settles
+// first, and the extra days until the new date are charged with the next payment.
+function BillingDayPicker() {
+  const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState(null);
+  const [day, setDay] = useState("");
+  const [plan, setPlan] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [done, setDone] = useState(null);
+  const money = (c) => "$" + (c / 100).toFixed(2);
+  const nth = (d) => d + (["th", "st", "nd", "rd"][(d % 100 > 10 && d % 100 < 14) || d % 10 > 3 ? 0 : d % 10]);
+  const call = (body) => api("/api/stripe", { method: "POST", body: JSON.stringify({ action: "billing_day", ...body }) });
+  const start = async () => {
+    setOpen(true); setMsg(null); setDone(null); setPlan(null); setDay("");
+    try { setInfo(await call({})); } catch (e) { setMsg(e.message || "Couldn't load your billing date."); }
+  };
+  const preview = async (d) => {
+    setDay(d); setPlan(null); setMsg(null);
+    if (!d) return;
+    setBusy(true);
+    try { setPlan(await call({ day: Number(d) })); } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  const confirm = async () => {
+    setBusy(true); setMsg(null);
+    try { const r = await call({ day: Number(day), confirm: true }); setDone(r); setPlan(null); setInfo(null); }
+    catch (e) { setMsg(e.message || "Couldn't move your billing date."); }
+    setBusy(false);
+  };
+  const line = { color: "var(--gu-body)", fontSize: 13.5, fontFamily: font, lineHeight: 1.7 };
+  return (
+    <div style={{ borderTop: "1px solid #1e0000", marginTop: 18, paddingTop: 16 }}>
+      {!open ? (
+        <button onClick={start} style={{ background: "none", border: "none", padding: 0, color: "#e08a8a", fontWeight: 700, fontFamily: font, fontSize: 13, cursor: "pointer" }}>Change my billing date →</button>
+      ) : (
+        <div>
+          <div style={{ color: "var(--gu-text2)", fontWeight: 800, fontSize: 13.5, fontFamily: font, marginBottom: 6 }}>Your billing date</div>
+          {done ? (
+            <div style={line}>
+              Done. Your next payment is <strong style={{ color: "var(--gu-text2)" }}>{done.new_next_charge}</strong>, {money(done.first_charge_cents)}
+              {done.extra_cents >= 50 ? <> ({money(done.monthly_cents)} plus {money(done.extra_cents)} for the {done.extra_days} extra days)</> : null}.
+              After that, {money(done.monthly_cents)} on the {nth(done.new_day)} of each month.
+            </div>
+          ) : info ? (
+            <>
+              <div style={{ ...line, marginBottom: 10 }}>
+                Your payment goes out on the <strong style={{ color: "var(--gu-text2)" }}>{nth(info.current_day)}</strong> of each month. Next: {info.next_charge}, {money(info.monthly_cents)}.
+              </div>
+              <label style={{ ...line, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                Move it to the
+                <select value={day} onChange={e => preview(e.target.value)} disabled={busy} style={{ background: "var(--gu-card)", color: "var(--gu-text)", border: "1px solid var(--gu-border)", borderRadius: 8, padding: "7px 10px", fontFamily: font, fontSize: 13.5 }}>
+                  <option value="">pick a day</option>
+                  {Array.from({ length: 28 }, (_, i) => i + 1).filter(d => d !== info.current_day).map(d => <option key={d} value={d}>{nth(d)}</option>)}
+                </select>
+                of each month
+              </label>
+              {plan && (
+                <div style={{ background: "var(--gu-card)", border: "1px solid var(--gu-border)", borderRadius: 10, padding: "12px 14px", marginTop: 12 }}>
+                  <div style={line}>
+                    Your next payment moves to <strong style={{ color: "var(--gu-text2)" }}>{plan.new_next_charge}</strong>: <strong style={{ color: "var(--gu-text2)" }}>{money(plan.first_charge_cents)}</strong>
+                    {plan.extra_cents >= 50 ? <> ({money(plan.monthly_cents)} plus {money(plan.extra_cents)} for the {plan.extra_days} extra days between your current date and the new one)</> : null}.
+                    After that, {money(plan.monthly_cents)} on the {nth(plan.new_day)} of each month. Your plan and price stay the same.
+                  </div>
+                  <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+                    <button onClick={confirm} disabled={busy} style={{ ...btnRed, opacity: busy ? 0.6 : 1 }}>{busy ? "Moving…" : `Move it to the ${nth(plan.new_day)}`}</button>
+                    <button onClick={() => { setPlan(null); setDay(""); }} disabled={busy} style={btnGhost}>Never mind</button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : !msg ? <div style={{ ...line, color: "var(--gu-muted)" }}>Loading…</div> : null}
+          {msg && <div style={{ color: "#ff6b6b", fontSize: 13, fontFamily: font, marginTop: 10 }}>{msg}</div>}
+          {!done && <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", padding: 0, marginTop: 12, color: "var(--gu-muted)", fontFamily: font, fontSize: 12, cursor: "pointer" }}>Close</button>}
+        </div>
+      )}
     </div>
   );
 }

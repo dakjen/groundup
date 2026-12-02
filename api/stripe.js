@@ -1013,7 +1013,7 @@ export default async function handler(req, res) {
       }
     } else {
       if (!session?.uid) return res.status(401).json({ error: 'Sign in to purchase' });
-      [user] = await sql`SELECT id, name, email, tier, lnl_discount_until, referred_by, referred_code FROM users WHERE id = ${session.uid}`;
+      [user] = await sql`SELECT id, name, email, tier, lnl_discount_until, referred_by, referred_code, stripe_customer_id, membership_status FROM users WHERE id = ${session.uid}`;
       if (!user) return res.status(401).json({ error: 'Account not found' });
     }
 
@@ -1026,6 +1026,76 @@ export default async function handler(req, res) {
         return_url: `${siteUrl()}/member`,
       });
       return res.json({ url: portal.url });
+    }
+
+    // ── Billing day: a member moves their monthly charge to a day of their choice ──
+    // The rule Dakotah approved (Dec 2, 2026):
+    //   - any day 1-28, so it exists in every month; changeable anytime
+    //   - monthly membership plans only (annual plans and the year pass keep their date)
+    //   - a past-due member settles the failed payment first
+    //   - the change starts after the time they have already paid for: no refunds,
+    //     no lost days. The extra days between the end of what they paid for and the
+    //     new day are charged with the next payment, at their own daily rate
+    //     (their monthly price after discounts x 12 / 365).
+    //   - their price and any founding discount stay the same
+    // Stripe has no "change billing day" call; the documented way is a no-charge
+    // period (trial_end) up to the new day, plus the extra days as a one-time
+    // line on that first new-day invoice.
+    if (body.action === 'billing_day') {
+      const fail = (msg, code = 400) => res.status(code).json({ error: msg });
+      const nth = (d) => d + (['th', 'st', 'nd', 'rd'][(d % 100 > 10 && d % 100 < 14) || d % 10 > 3 ? 0 : d % 10]);
+      if (!user.stripe_customer_id) return fail('No billing on file for this account.');
+      if (user.membership_status !== 'active') return fail('Your last payment did not go through. Update your card under Manage Billing first, then you can change your billing date.');
+      const subs = await stripe.subscriptions.list({ customer: user.stripe_customer_id, status: 'all', limit: 20 });
+      const sub = subs.data.find(s => ['active', 'trialing'].includes(s.status)
+        && /^sub_(Basic|Builder|Premium|Elite)$/.test(s.metadata?.item || '')
+        && s.items?.data?.[0]?.price?.recurring?.interval === 'month');
+      if (!sub) return fail('Changing the billing date is for monthly membership plans. Yours renews on a different schedule.');
+      if (sub.cancel_at_period_end || sub.cancel_at) return fail('Your membership is set to end, so there is no next payment to move.');
+      // When what they have paid for runs out (a moved date is held as trial_end)
+      const item0 = sub.items.data[0];
+      const paidThrough = sub.status === 'trialing' && sub.trial_end ? sub.trial_end : (item0.current_period_end || sub.current_period_end);
+      if (!paidThrough) return fail('Could not read your billing period. Email admin@nreuv.com and we will move it for you.');
+      // Their monthly price after discounts, from what the next invoice would be
+      let monthly = null;
+      try {
+        const preview = await stripe.invoices.createPreview({ customer: user.stripe_customer_id, subscription: sub.id });
+        const subLines = (preview.lines?.data || []).filter(l => l.amount > 0 && !(l.metadata && l.metadata.kind === 'billing_day_move') && !/extra day/.test(l.description || ''));
+        const base = subLines.reduce((a, l) => a + l.amount, 0);
+        const discounts = (preview.total_discount_amounts || []).reduce((a, d) => a + d.amount, 0);
+        if (base > 0) monthly = Math.max(0, base - discounts);
+      } catch (e) { console.error('billing_day preview failed', e.message); }
+      if (monthly === null) monthly = (item0.price?.unit_amount || 0) * (item0.quantity || 1);
+      const ET = 'America/New_York';
+      const etParts = (sec) => Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: ET, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date(sec * 1000)).filter(p => p.type !== 'literal').map(p => [p.type, Number(p.value)]));
+      const fmt = (sec) => new Date(sec * 1000).toLocaleDateString('en-US', { timeZone: ET, weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+      const cur = etParts(paidThrough);
+      const info = { current_day: cur.day, next_charge: fmt(paidThrough), monthly_cents: monthly };
+      if (body.day === undefined || body.day === null || body.day === '') return res.json(info);
+      const day = Number(body.day);
+      if (!Number.isInteger(day) || day < 1 || day > 28) return fail('Pick a day from 1 to 28.');
+      if (day === cur.day) return fail(`Your payment is already on the ${nth(day)} of the month.`);
+      // The first time that day comes around after what they have paid for, at noon Eastern
+      let target = Math.floor(Date.UTC(cur.year, cur.month - 1, day, 17) / 1000);
+      if (target <= paidThrough) target = Math.floor(Date.UTC(cur.year, cur.month, day, 17) / 1000);
+      const extraSec = target - paidThrough;
+      const extraDays = Math.round(extraSec / 86400);
+      const extraCents = Math.round(monthly * 12 / 365 * extraSec / 86400);
+      const plan = { ...info, new_day: day, new_next_charge: fmt(target), extra_days: extraDays, extra_cents: extraCents, first_charge_cents: monthly + (extraCents >= 50 ? extraCents : 0) };
+      if (!body.confirm) return res.json(plan);
+      if (extraCents >= 50) {
+        await stripe.invoiceItems.create({
+          customer: user.stripe_customer_id, subscription: sub.id, currency: 'usd', amount: extraCents, discountable: false,
+          description: `${extraDays} extra day${extraDays === 1 ? '' : 's'} from moving your billing date to the ${nth(day)}`,
+          metadata: { user_id: String(user.id), kind: 'billing_day_move' },
+        });
+      }
+      await stripe.subscriptions.update(sub.id, { trial_end: target, proration_behavior: 'none', metadata: { ...sub.metadata, billing_day: String(day) } });
+      try {
+        await teamAlert(`Billing date moved: ${user.name}`, `<h2 style="color:#161616;font-size:22px;margin:0 0 14px;">Billing date moved</h2>
+          <p style="color:#444444;font-size:14px;line-height:1.8;"><strong style="color:#161616;">${user.name}</strong> (${user.email}) moved their monthly payment to the ${nth(day)}. Next payment: ${plan.new_next_charge}, $${(plan.first_charge_cents / 100).toFixed(2)} (includes $${(extraCents / 100).toFixed(2)} for ${extraDays} extra days). After that, $${(monthly / 100).toFixed(2)} on the ${nth(day)} of each month.</p>`);
+      } catch {}
+      return res.json({ ...plan, done: true });
     }
 
     // ── Digital product purchase (priced from the DB, never the client) ──
