@@ -5,6 +5,10 @@
       "destination": "/api/waitlist-page"
     },
     {
+      "source": "/waitlist.html",
+      "destination": "/api/waitlist-page"
+    },
+    {
       "source": "/((?!api|assets|.*\\..*).*)",
       "destination": "/index.html"
     }
