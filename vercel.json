@@ -1,11 +1,10 @@
 {
+  "redirects": [
+    { "source": "/waitlist.html", "destination": "/waitlist", "permanent": false }
+  ],
   "rewrites": [
     {
       "source": "/waitlist",
-      "destination": "/api/waitlist-page"
-    },
-    {
-      "source": "/waitlist.html",
       "destination": "/api/waitlist-page"
     },
     {
