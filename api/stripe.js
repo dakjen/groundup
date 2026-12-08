@@ -1581,6 +1581,10 @@ export default async function handler(req, res) {
       params.discounts = [{ coupon: await ensureLnlCoupon(stripe) }];
     }
 
+    // Meetings with Dr. Merritt take a promotion code at checkout (Dakotah, Dec 8,
+    // 2026: MEETGINA20, 20% off one meeting, on top of any member price). Only
+    // meeting checkouts show the code box, so a code can't be used on anything else.
+    if (item.startsWith('session_') && !params.discounts) params.allow_promotion_codes = true;
     const checkout = await stripe.checkout.sessions.create(params);
     return res.json({ url: checkout.url });
   } catch (err) {
