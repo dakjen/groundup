@@ -820,6 +820,16 @@ export default async function handler(req, res) {
         const uid = Number(failMeta.user_id);
         const failItem = failMeta.item || '';
         if (uid) {
+          const [cur] = await sql`SELECT name, email, tier FROM users WHERE id = ${uid}`;
+          const failTier = CATALOG[failItem]?.tier;
+          if (failTier && cur && /^sub_/.test(failItem) && cur.tier !== failTier) {
+            // The failed invoice belongs to a membership plan they have already
+            // switched away from (a second subscription left open). Their current
+            // plan is fine, so their access stays on; the team is told to close it.
+            await teamAlert(`Old plan still charging: ${cur.name}`,
+              `<p style="color:#444444;font-size:14px;line-height:1.8;"><strong style="color:#161616;">${cur.name}</strong> (${cur.email}) is on ${cur.tier}, but a payment on their old ${failItem} subscription just failed. Their access was left on. Close the old plan with the billing clean-up tool so Stripe stops retrying it.</p>`);
+            return res.json({ received: true });
+          }
           if (failItem.startsWith('retainer_')) {
             await sql`UPDATE retainers SET status = 'paused' WHERE user_id = ${uid} AND status = 'active'`;
           } else {
@@ -880,6 +890,10 @@ export default async function handler(req, res) {
         const [u] = uid ? await sql`SELECT name, email FROM users WHERE id = ${uid}` : [];
         if (u) await teamAlert(`Lunch & Learn year pass ended: ${u.name}`,
           `<p style="color:#444444;font-size:14px;line-height:1.8;"><strong style="color:#161616;">${u.name}</strong> (${u.email}) cancelled their Lunch & Learn year pass. It will not renew; their access runs to the end of the year they paid for. If they ask for a refund within 5 days of the charge, refund it in Stripe.</p>`);
+      } else if (event.type === 'customer.subscription.deleted' && event.data.object?.metadata?.replaced_by) {
+        // An old plan closed by the team's clean-up tool after the member moved to
+        // a new one: their membership goes on, so no cancellation email, no refund
+        // alert and no drop to Free.
       } else if (event.type === 'customer.subscription.deleted') {
         const sub = event.data.object;
         // Refund rules — alert-driven (the NREUV split transfer must be reversed
@@ -986,6 +1000,71 @@ export default async function handler(req, res) {
     const raw = await readRawBody(req);
     const body = JSON.parse(raw.toString() || '{}');
     const session = getSession(req);
+    // ── Team tool: clean up a member who ended up with two membership plans ──
+    // Until plan switching exists, a member who changes plans pays through a new
+    // checkout, which opens a second subscription (often under a second Stripe
+    // customer) and leaves the old one running and retrying (Tiffany Harris,
+    // Builder -> Member, Dec 2026). Dakotah, Dec 8, 2026: "fix it immediately and
+    // give her the founding discount". For one member this:
+    //   - keeps the membership subscription that matches their current plan
+    //   - cancels every other membership subscription right away, no refund, and
+    //     voids its unpaid invoices so Stripe stops retrying them (nothing is charged)
+    //   - puts the founding 25% discount on the kept plan if they hold a founding
+    //     seat and it isn't already there
+    //   - sets their account back to active
+    // Dry run by default: send confirm:true to make the changes.
+    if (body.action === 'admin_fix_plans') {
+      const admin = getAdmin(req);
+      if (!admin || admin.viewer) return res.status(403).json({ error: 'Admin only' });
+      const uid = Number(body.user_id);
+      const [m] = uid ? await sql`SELECT id, name, email, tier, badges, stripe_customer_id, membership_status FROM users WHERE id = ${uid}` : [];
+      if (!m) return res.status(404).json({ error: 'No such member' });
+      const MEMBERSHIP = /^sub_(Basic|Builder|Premium|Elite)(_annual)?$/;
+      const LIVE = ['active', 'trialing', 'past_due', 'unpaid', 'incomplete'];
+      const customers = new Set([m.stripe_customer_id].filter(Boolean));
+      try { for (const c of (await stripe.customers.list({ email: m.email, limit: 20 })).data) customers.add(c.id); } catch (e) { console.error('customer lookup', e.message); }
+      const subs = [];
+      for (const cid of customers) {
+        for (const s of (await stripe.subscriptions.list({ customer: cid, status: 'all', limit: 50 })).data) {
+          if (LIVE.includes(s.status) && MEMBERSHIP.test(s.metadata?.item || '')) subs.push(s);
+        }
+      }
+      const tierOf = (s) => CATALOG[s.metadata.item]?.tier;
+      const keep = subs.filter(s => tierOf(s) === m.tier && ['active', 'trialing'].includes(s.status)).sort((a, b) => b.created - a.created)[0];
+      if (!keep) return res.status(409).json({ error: `No paid ${m.tier} subscription found for ${m.email}. Nothing changed.`, subscriptions: subs.map(s => ({ id: s.id, item: s.metadata.item, status: s.status })) });
+      const drop = subs.filter(s => s.id !== keep.id);
+      const founding = (Array.isArray(m.badges) ? m.badges : []).includes('founding25');
+      const hasDiscount = (keep.discounts || []).length > 0 || !!keep.discount;
+      const coupon = /_annual$/.test(keep.metadata.item) ? 'FOUNDING25PCTA' : 'FOUNDING25PCT';
+      const addDiscount = founding && !hasDiscount;
+      const plan = {
+        member: { id: m.id, name: m.name, tier: m.tier, status: m.membership_status },
+        keep: { id: keep.id, item: keep.metadata.item, status: keep.status, customer: keep.customer, discount_already: hasDiscount },
+        cancel: [],
+        add_founding_discount: addDiscount ? coupon : null,
+      };
+      for (const s of drop) {
+        const open = (await stripe.invoices.list({ subscription: s.id, status: 'open', limit: 20 })).data;
+        plan.cancel.push({ id: s.id, item: s.metadata.item, status: s.status, customer: s.customer, open_invoices: open.map(i => ({ id: i.id, amount_due: i.amount_due })) });
+      }
+      if (!body.confirm) return res.json({ dry: true, ...plan });
+      for (const c of plan.cancel) {
+        // Marked first, so the cancellation webhook knows this is a replaced plan,
+        // not the member leaving: no "you're cancelled" email, no drop to Free.
+        await stripe.subscriptions.update(c.id, { metadata: { replaced_by: keep.id } });
+        await stripe.subscriptions.cancel(c.id, { invoice_now: false, prorate: false });
+        for (const i of c.open_invoices) {
+          try { await stripe.invoices.voidInvoice(i.id); } catch (e) { console.error('void failed', i.id, e.message); }
+        }
+      }
+      if (addDiscount) await stripe.subscriptions.update(keep.id, { discounts: [{ coupon }] });
+      await sql`UPDATE users SET membership_status = 'active', stripe_customer_id = ${keep.customer} WHERE id = ${m.id}`;
+      try {
+        await teamAlert(`Billing cleaned up: ${m.name}`, `<p style="color:#444444;font-size:14px;line-height:1.8;"><strong style="color:#161616;">${m.name}</strong> (${m.email}) kept ${CATALOG[keep.metadata.item]?.name || keep.metadata.item}. Cancelled with no refund: ${plan.cancel.map(c => `${CATALOG[c.item]?.name || c.item}${c.open_invoices.length ? ` (voided ${c.open_invoices.length} unpaid invoice${c.open_invoices.length === 1 ? '' : 's'})` : ''}`).join(', ') || 'nothing'}.${addDiscount ? ' Founding 25% discount added to the kept plan.' : ''} Account set to active.</p>`);
+      } catch {}
+      return res.json({ done: true, ...plan });
+    }
+
     let user;
     if (body.action === 'guest_checkout') {
       // Ad funnels: buy first, account second. The email is the account; the
