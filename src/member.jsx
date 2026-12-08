@@ -1812,7 +1812,91 @@ function ManageMembershipCard({ member, rank }) {
         </button>
       </div>
       {err && <div style={{ color: "#ff6b6b", fontSize: 13, fontFamily: font, marginTop: 12 }}>{err}</div>}
+      <PlanChanger />
       <BillingDayPicker />
+    </div>
+  );
+}
+
+// Switch between Member, Builder, Premium and Owner on the plan they already
+// have (Dakotah, Dec 8, 2026). The server holds the rule: upgrades start now
+// and charge the difference for the rest of the month; downgrades start on the
+// next billing date with no refund; discounts stay on.
+function PlanChanger() {
+  const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState(null);
+  const [tier, setTier] = useState("");
+  const [plan, setPlan] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const [done, setDone] = useState(null);
+  const money = (c) => "$" + (c / 100).toFixed(2);
+  const call = (body) => api("/api/stripe", { method: "POST", body: JSON.stringify({ action: "change_plan", ...body }) });
+  const start = async () => {
+    setOpen(true); setMsg(null); setDone(null); setPlan(null); setTier("");
+    try { setInfo(await call({})); } catch (e) { setMsg(e.message || "Couldn't load your plan."); }
+  };
+  const preview = async (t) => {
+    setTier(t); setPlan(null); setMsg(null);
+    if (!t) return;
+    setBusy(true);
+    try { setPlan((await call({ tier: t })).plan); } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  };
+  const confirm = async () => {
+    setBusy(true); setMsg(null);
+    try { const r = await call({ tier, confirm: true }); setDone(r.plan); setPlan(null); setInfo(null); }
+    catch (e) { setMsg(e.message || "Couldn't change your plan."); }
+    setBusy(false);
+  };
+  const per = info?.annual ? "a year" : "a month";
+  const line = { color: "var(--gu-body)", fontSize: 13.5, fontFamily: font, lineHeight: 1.7 };
+  const strong = { color: "var(--gu-text2)" };
+  return (
+    <div style={{ borderTop: "1px solid #1e0000", marginTop: 18, paddingTop: 16 }}>
+      {!open ? (
+        <button onClick={start} style={{ background: "none", border: "none", padding: 0, color: "#e08a8a", fontWeight: 700, fontFamily: font, fontSize: 13, cursor: "pointer" }}>Change my plan →</button>
+      ) : (
+        <div>
+          <div style={{ color: "var(--gu-text2)", fontWeight: 800, fontSize: 13.5, fontFamily: font, marginBottom: 6 }}>Your plan</div>
+          {done ? (
+            <div style={line}>
+              {done.kind === "upgrade" && <>Done. You're on <strong style={strong}>{done.label}</strong> now{done.today_cents >= 50 ? <>, and {money(done.today_cents)} was charged for the rest of this billing period</> : null}. From {done.next_charge}: {money(done.price_cents)} {per}. Refresh the page to see everything that comes with it.</>}
+              {done.kind === "downgrade" && <>Done. You keep your current plan until <strong style={strong}>{done.starts}</strong>, then you move to {done.label} at {money(done.price_cents)} {per}.</>}
+              {done.kind === "keep" && <>Done. You're staying on <strong style={strong}>{done.label}</strong>. Your next payment, {done.next_charge}, is {money(done.price_cents)}.</>}
+            </div>
+          ) : info ? (
+            <>
+              <div style={{ ...line, marginBottom: 10 }}>
+                You're on <strong style={strong}>{info.current_label}</strong>.
+                {info.pending ? <> You're set to move to {info.pending.label} on {info.pending.on}.</> : <> Next payment: {info.next_charge}.</>}
+              </div>
+              <label style={{ ...line, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                Switch to
+                <select value={tier} onChange={e => preview(e.target.value)} disabled={busy} style={{ background: "var(--gu-card)", color: "var(--gu-text)", border: "1px solid var(--gu-border)", borderRadius: 8, padding: "7px 10px", fontFamily: font, fontSize: 13.5 }}>
+                  <option value="">pick a plan</option>
+                  {info.options.filter(o => o.tier !== info.current || info.pending).map(o => <option key={o.tier} value={o.tier}>{o.tier === info.current ? `Stay on ${o.label}` : `${o.label} — ${money(o.price_cents)} ${per}`}</option>)}
+                </select>
+              </label>
+              {plan && (
+                <div style={{ background: "var(--gu-card)", border: "1px solid var(--gu-border)", borderRadius: 10, padding: "12px 14px", marginTop: 12 }}>
+                  <div style={line}>
+                    {plan.kind === "upgrade" && <>You move to <strong style={strong}>{plan.label}</strong> right away. {plan.today_cents >= 50 ? <>Today you pay <strong style={strong}>{money(plan.today_cents)}</strong>, the difference for the rest of this billing period. </> : null}From {plan.next_charge}: {money(plan.price_cents)} {per}. Your discount stays on.</>}
+                    {plan.kind === "downgrade" && <>You keep your current plan until <strong style={strong}>{plan.starts}</strong>, then move to {plan.label} at {money(plan.price_cents)} {per}. Nothing is charged today and there's no refund for this period. Your discount stays on.</>}
+                    {plan.kind === "keep" && <>You stay on <strong style={strong}>{plan.label}</strong> and the switch is called off. Your next payment, {plan.next_charge}, is {money(plan.price_cents)}.</>}
+                  </div>
+                  <div style={{ display: "flex", gap: 10, marginTop: 10, flexWrap: "wrap" }}>
+                    <button onClick={confirm} disabled={busy} style={{ ...btnRed, opacity: busy ? 0.6 : 1 }}>{busy ? "Switching…" : plan.kind === "upgrade" ? `Upgrade to ${plan.label}` : plan.kind === "downgrade" ? `Switch to ${plan.label}` : `Stay on ${plan.label}`}</button>
+                    <button onClick={() => { setPlan(null); setTier(""); }} disabled={busy} style={btnGhost}>Never mind</button>
+                  </div>
+                </div>
+              )}
+            </>
+          ) : !msg ? <div style={{ ...line, color: "var(--gu-muted)" }}>Loading…</div> : null}
+          {msg && <div style={{ color: "#ff6b6b", fontSize: 13, fontFamily: font, marginTop: 10 }}>{msg}</div>}
+          {!done && <button onClick={() => setOpen(false)} style={{ background: "none", border: "none", padding: 0, marginTop: 12, color: "var(--gu-muted)", fontFamily: font, fontSize: 12, cursor: "pointer" }}>Close</button>}
+        </div>
+      )}
     </div>
   );
 }

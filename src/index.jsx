@@ -90,6 +90,8 @@ async function startCheckout(item, extra = {}) {
     if (res.status === 401) { redirectOverlay(false); alert("Sign in first, then purchase."); return false; }
     // Elite sold out between page load and checkout — don't fall through to the mailto
     if (res.status === 409 && d.elite_full) { redirectOverlay(false); alert(d.message || "The Owner tier is full right now."); return false; }
+    // Already a member: plans switch from the Membership page, not a second checkout
+    if (res.status === 409 && d.change_plan) { redirectOverlay(false); alert(d.error); window.location.href = "/membership"; return false; }
     // A refused checkout has to SAY so. This used to fall through to the mailto
     // below, which does nothing visible when no mail client is bound to mailto: —
     // the person clicked "secure payment" and watched the page sit there.

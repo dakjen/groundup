@@ -822,7 +822,8 @@ export default async function handler(req, res) {
         if (uid) {
           const [cur] = await sql`SELECT name, email, tier FROM users WHERE id = ${uid}`;
           const failTier = CATALOG[failItem]?.tier;
-          if (failTier && cur && /^sub_/.test(failItem) && cur.tier !== failTier) {
+          const [curCust] = await sql`SELECT stripe_customer_id FROM users WHERE id = ${uid}`;
+          if (failTier && cur && /^sub_/.test(failItem) && cur.tier !== failTier && curCust?.stripe_customer_id && curCust.stripe_customer_id !== inv.customer) {
             // The failed invoice belongs to a membership plan they have already
             // switched away from (a second subscription left open). Their current
             // plan is fine, so their access stays on; the team is told to close it.
@@ -1177,6 +1178,132 @@ export default async function handler(req, res) {
       return res.json({ ...plan, done: true });
     }
 
+    // ── Change plan: a member moves between Member, Builder, Premium and Owner ──
+    // The rule Dakotah approved (Dec 8, 2026):
+    //   - Upgrade: starts right away. They pay only the price difference for the
+    //     rest of the current billing month, then the new price going forward.
+    //   - Downgrade: starts on their next billing date, so they keep what they
+    //     have paid for until then. No refund.
+    //   - It changes the subscription they already have: same Stripe record, no
+    //     second plan, and their discount (founding or otherwise) stays on.
+    // Same billing schedule only (monthly to monthly, annual to annual).
+    if (body.action === 'change_plan') {
+      const fail = (msg, code = 400) => res.status(code).json({ error: msg });
+      const RANK = { Basic: 1, Builder: 2, Premium: 3, Elite: 4 };
+      const LABEL = { Basic: 'Member', Builder: 'Builder', Premium: 'Premium', Elite: 'Owner' };
+      const fmtDay = (sec) => new Date(sec * 1000).toLocaleDateString('en-US', { timeZone: 'America/New_York', month: 'long', day: 'numeric', year: 'numeric' });
+      if (!user.stripe_customer_id) return fail('No billing on file for this account. Email admin@nreuv.com and we will switch your plan for you.');
+      if (user.membership_status !== 'active') return fail('Your last payment did not go through. Update your card under Manage or cancel first, then you can change your plan.');
+      const subs = await stripe.subscriptions.list({ customer: user.stripe_customer_id, status: 'all', limit: 20 });
+      const sub = subs.data.find(s => ['active', 'trialing'].includes(s.status) && /^sub_(Basic|Builder|Premium|Elite)(_annual)?$/.test(s.metadata?.item || ''));
+      if (!sub) return fail('We could not find your membership plan. Email admin@nreuv.com and we will switch it for you.');
+      if (sub.cancel_at_period_end || sub.cancel_at) return fail('Your membership is set to end. Email admin@nreuv.com if you would like to keep it on a different plan.');
+      const annual = /_annual$/.test(sub.metadata.item);
+      const item0 = sub.items.data[0];
+      const paidThrough = sub.status === 'trialing' && sub.trial_end ? sub.trial_end : (item0.current_period_end || sub.current_period_end);
+      const current = user.tier;                        // what they have access to now
+      const billed = CATALOG[sub.metadata.item]?.tier;  // what Stripe will bill next (differs while a downgrade is waiting)
+      // Their discount (founding, partner referral...) stays on the subscription; read it to quote real prices
+      let pctOff = 0, amountOff = 0;
+      for (const dRef of (sub.discounts || [])) {
+        try {
+          const d = typeof dRef === 'string' ? await stripe.discounts?.retrieve?.(dRef).catch(() => null) : dRef;
+          const cRef = d?.coupon || d?.source?.coupon || null;
+          const c = !cRef ? null : typeof cRef === 'string' ? await stripe.coupons.retrieve(cRef) : cRef;
+          if (c?.percent_off) pctOff += c.percent_off;
+          if (c?.amount_off) amountOff += c.amount_off;
+        } catch (e) { console.error('discount read failed', e.message); }
+      }
+      if (!pctOff && !amountOff) {
+        // Fallback: the discount Stripe applies on their next invoice
+        try {
+          const pv = await stripe.invoices.createPreview({ customer: user.stripe_customer_id, subscription: sub.id });
+          const sub0 = (pv.lines?.data || []).filter(l => l.amount > 0).reduce((a, l) => a + l.amount, 0);
+          const off = (pv.total_discount_amounts || []).reduce((a, x) => a + x.amount, 0);
+          if (sub0 > 0 && off > 0) pctOff = Math.round(off / sub0 * 100);
+        } catch (e) { console.error('discount preview failed', e.message); }
+      }
+      const net = (tier) => { const c = CATALOG[`sub_${tier}${annual ? '_annual' : ''}`].amount; return Math.max(0, Math.round(c * (100 - pctOff) / 100) - amountOff); };
+      const info = {
+        current: current, current_label: LABEL[current] || current,
+        pending: billed && billed !== current ? { tier: billed, label: LABEL[billed], on: fmtDay(paidThrough) } : null,
+        next_charge: fmtDay(paidThrough), annual,
+        options: Object.keys(RANK).map(t => ({ tier: t, label: LABEL[t], price_cents: net(t) })),
+      };
+      const target = String(body.tier || '');
+      if (!target) return res.json(info);
+      if (!RANK[target]) return fail('Pick a plan.');
+      const newItem = `sub_${target}${annual ? '_annual' : ''}`;
+      const priceFor = async (item) => {
+        const id = await storedPrice(sql, stripe, item, CATALOG[item].amount);
+        if (!id) throw new Error('Could not load the plan price. Email admin@nreuv.com and we will switch it for you.');
+        return id;
+      };
+
+      // Back to the plan they already have: cancels a waiting downgrade
+      if (target === current) {
+        if (!info.pending) return fail(`You are already on ${LABEL[target]}.`);
+        const plan = { kind: 'keep', tier: target, label: LABEL[target], next_charge: info.next_charge, price_cents: net(target) };
+        if (!body.confirm) return res.json({ ...info, plan });
+        await stripe.subscriptions.update(sub.id, { items: [{ id: item0.id, price: await priceFor(newItem) }], proration_behavior: 'none', metadata: { ...sub.metadata, item: newItem } });
+        return res.json({ ...info, plan, done: true });
+      }
+
+      if (RANK[target] < RANK[current]) {
+        // Downgrade: Stripe bills the lower price from the next billing date; access
+        // stays at the current plan until that payment goes through (the renewal
+        // webhook sets the tier from the subscription's item).
+        const plan = { kind: 'downgrade', tier: target, label: LABEL[target], starts: info.next_charge, price_cents: net(target) };
+        if (!body.confirm) return res.json({ ...info, plan });
+        await stripe.subscriptions.update(sub.id, { items: [{ id: item0.id, price: await priceFor(newItem) }], proration_behavior: 'none', metadata: { ...sub.metadata, item: newItem } });
+        try { await teamAlert(`Plan change: ${user.name} moving to ${LABEL[target]}`, `<p style="color:#444444;font-size:14px;line-height:1.8;"><strong style="color:#161616;">${user.name}</strong> (${user.email}) is moving from ${LABEL[current]} to <strong style="color:#161616;">${LABEL[target]}</strong> on ${info.next_charge}. They keep ${LABEL[current]} until then. New price: $${(net(target) / 100).toFixed(2)}${annual ? ' a year' : ' a month'}.</p>`); } catch {}
+        return res.json({ ...info, plan, done: true });
+      }
+
+      // Upgrade
+      if (target === 'Elite') {
+        const seats = await eliteSeats(sql);
+        if (seats.full) return fail(`All ${seats.cap} Owner seats are taken. Email admin@nreuv.com to be first in line when one opens.`, 409);
+      }
+      const newPrice = await priceFor(newItem);
+      // Price difference for the rest of this billing period, at their own discount
+      let diffCents;
+      if (sub.status === 'trialing') {
+        // A moved billing date is held as a no-charge period, where Stripe prorates
+        // nothing, so the difference is worked out here: per day, same as Stripe.
+        const remaining = Math.max(0, paidThrough - Math.floor(Date.now() / 1000));
+        const periodDays = annual ? 365 : 365 / 12;
+        diffCents = Math.max(0, Math.round((net(target) - net(billed || current)) * (remaining / 86400) / periodDays));
+      } else {
+        const preview = await stripe.invoices.createPreview({
+          customer: user.stripe_customer_id, subscription: sub.id,
+          subscription_details: { items: [{ id: item0.id, price: newPrice }], proration_behavior: 'always_invoice', proration_date: Math.floor(Date.now() / 1000) },
+        });
+        diffCents = Math.max(0, preview.amount_due || 0);
+      }
+      const plan = { kind: 'upgrade', tier: target, label: LABEL[target], today_cents: diffCents, price_cents: net(target), next_charge: info.next_charge };
+      if (!body.confirm) return res.json({ ...info, plan });
+      if (sub.status === 'trialing') {
+        if (diffCents >= 50) {
+          await stripe.invoiceItems.create({ customer: user.stripe_customer_id, currency: 'usd', amount: diffCents, discountable: false, description: `Upgrade to ${LABEL[target]}: difference for the rest of this billing period`, metadata: { user_id: String(user.id), kind: 'plan_upgrade', item: newItem } });
+          const inv = await stripe.invoices.create({ customer: user.stripe_customer_id, collection_method: 'charge_automatically', pending_invoice_items_behavior: 'include', auto_advance: false, metadata: { user_id: String(user.id), item: newItem, kind: 'plan_upgrade' } });
+          try { await stripe.invoices.pay(inv.id); }
+          catch (e) { try { await stripe.invoices.voidInvoice(inv.id); } catch {} return fail('Your card was declined, so your plan was not changed. Update your card under Manage or cancel and try again.', 402); }
+        }
+        await stripe.subscriptions.update(sub.id, { items: [{ id: item0.id, price: newPrice }], proration_behavior: 'none', metadata: { ...sub.metadata, item: newItem } });
+      } else {
+        try {
+          await stripe.subscriptions.update(sub.id, { items: [{ id: item0.id, price: newPrice }], proration_behavior: 'always_invoice', payment_behavior: 'error_if_incomplete', metadata: { ...sub.metadata, item: newItem } });
+        } catch (e) {
+          console.error('upgrade failed', e.message);
+          return fail('Your card was declined, so your plan was not changed. Update your card under Manage or cancel and try again.', 402);
+        }
+      }
+      await sql`UPDATE users SET tier = ${target}, tier_since = CASE WHEN tier IS DISTINCT FROM ${target} THEN NOW() ELSE tier_since END WHERE id = ${user.id}`;
+      try { await teamAlert(`Plan upgrade: ${user.name} is now ${LABEL[target]}`, `<p style="color:#444444;font-size:14px;line-height:1.8;"><strong style="color:#161616;">${user.name}</strong> (${user.email}) upgraded from ${LABEL[current]} to <strong style="color:#161616;">${LABEL[target]}</strong>. Charged today: $${(diffCents / 100).toFixed(2)}. Then $${(net(target) / 100).toFixed(2)}${annual ? ' a year' : ' a month'} from ${info.next_charge}.</p>`); } catch {}
+      return res.json({ ...info, plan, done: true });
+    }
+
     // ── Digital product purchase (priced from the DB, never the client) ──
     if (body.item === 'product') {
       if (!body.agreed_ip) return res.status(400).json({ error: 'Please agree to the content use terms first' });
@@ -1230,6 +1357,18 @@ export default async function handler(req, res) {
       if (mine) return res.status(409).json({ error: 'You already own the Lifetime Pass.' });
     }
 
+    // Someone who already has a membership switches plans instead of buying a
+    // second one (a second checkout opens a second subscription that keeps billing).
+    if (/^sub_(Basic|Builder|Premium|Elite)(_annual)?$/.test(item) && user.stripe_customer_id && ['active', 'past_due'].includes(user.membership_status) && ['Basic', 'Builder', 'Premium', 'Elite'].includes(user.tier)) {
+      try {
+        const have = await stripe.subscriptions.list({ customer: user.stripe_customer_id, status: 'all', limit: 20 });
+        if (have.data.some(s => ['active', 'trialing', 'past_due'].includes(s.status) && /^sub_(Basic|Builder|Premium|Elite)(_annual)?$/.test(s.metadata?.item || ''))) {
+          return res.status(409).json({ error: user.membership_status === 'past_due'
+            ? 'Your last payment did not go through. On your Membership page, use "Manage or cancel" to update your card first. Then "Change my plan" switches you without starting a second membership.'
+            : 'You already have a membership. To switch plans, use "Change my plan" on your Membership page. It changes the plan you have instead of starting a second one.', change_plan: true });
+        }
+      } catch (e) { console.error('existing plan check failed', e.message); }
+    }
     // Elite is capped. Check before taking money — an over-cap buyer would otherwise
     // pay $499.99 for a seat we've publicly said doesn't exist.
     if ((item === 'sub_Elite' || item === 'sub_Elite_annual') && user.tier !== 'Elite') {
