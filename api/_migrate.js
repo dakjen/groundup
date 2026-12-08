@@ -327,6 +327,7 @@ const STATEMENTS = [
   `CREATE TABLE IF NOT EXISTS lesson_notes (user_id INTEGER NOT NULL, course_id TEXT NOT NULL, lesson_id TEXT NOT NULL, body TEXT, updated_at TIMESTAMP DEFAULT NOW(), PRIMARY KEY (user_id, course_id, lesson_id))`,
   `ALTER TABLE lnl_rsvps ADD COLUMN IF NOT EXISTS joined_at TIMESTAMP`,
   `CREATE TABLE IF NOT EXISTS scoping_requests (id SERIAL PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL, phone TEXT, stage TEXT, about TEXT, acquisition TEXT, status TEXT DEFAULT 'new', created_at TIMESTAMP DEFAULT NOW())`,
+  `ALTER TABLE scoping_requests ADD COLUMN IF NOT EXISTS budget TEXT`,
   `ALTER TABLE resources ADD COLUMN IF NOT EXISTS partner_type TEXT`,
   `CREATE TABLE IF NOT EXISTS push_subscriptions (id SERIAL PRIMARY KEY, user_id INTEGER NOT NULL, endpoint TEXT UNIQUE NOT NULL, keys JSONB NOT NULL, created_at TIMESTAMP DEFAULT NOW())`,
   `CREATE TABLE IF NOT EXISTS channel_mutes (user_id INTEGER NOT NULL, channel_id INTEGER NOT NULL, PRIMARY KEY (user_id, channel_id))`,

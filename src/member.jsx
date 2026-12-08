@@ -4946,6 +4946,7 @@ function ScopingCard({ r, onStatus }) {
         <div>{L("Contact")}<div style={V}>{r.email}</div>{phoneText && <div style={V}>{phoneText}</div>}</div>
         {!quiz && r.stage && <div>{L("Where their project is")}<div style={V}>{r.stage}</div></div>}
         {quiz && <div>{L("Quiz result")}<div style={V}>{r.stage.replace(/^Diagnostic:\s*/, "")}</div></div>}
+        {r.budget && <div>{L("Estimated project budget")}<div style={V}>{r.budget}</div></div>}
       </div>
       {!quiz && r.about && <div>{L("What they told us")}<div style={{ ...V, whiteSpace: "pre-wrap", background: "var(--gu-card2)", border: "1px solid var(--gu-border2)", borderRadius: 8, padding: "10px 12px" }}>{r.about}</div></div>}
       {quiz && qa.length > 0 && (

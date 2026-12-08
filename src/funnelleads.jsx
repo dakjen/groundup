@@ -35,7 +35,7 @@ const fromWhere = (acq) => {
 };
 // Quiz outcome -> the plan it recommends (same map as api/_quiz_email.js)
 const QUIZ_PLAN = { learn: "the Member plan", room: "the Builder plan", premium: "the Premium plan", owner: "the Owner plan", advisory: "the Full Project Intake", org: "an organization partnership", notyet: "a free Lunch & Learn seat" };
-const STAGE_KEYS = [["phone", "Phone"], ["stage", "Where they are"], ["about", "What they told us"]];
+const STAGE_KEYS = [["phone", "Phone"], ["stage", "Where they are"], ["budget", "Estimated project budget"], ["about", "What they told us"]];
 
 // listsMode (admin Lists page, Dakotah, Dec 1): each person sits on one list,
 // and the Members list is the final destination, so anyone with an account is
@@ -78,9 +78,9 @@ export default function FunnelLeadsPage({ listsMode = false }) {
 
   const csv = () => {
     const rows = shown.map(l => [l.name, l.email, l.came_fors.map(c => (CAME_FOR[c] || {}).label || c).join(" + "), (STATUS[l.status] || {}).label || l.status, when(l.created_at), fromWhere(l.acquisition),
-      l.details?.phone || "", l.details?.stage || "", l.details?.about || "", l.details?.read || "",
+      l.details?.phone || "", l.details?.stage || "", l.details?.budget || "", l.details?.about || "", l.details?.read || "",
       l.user_id ? "Yes" : "No", l.tier && l.tier !== "Free" ? (TIER_NAME[l.tier] || l.tier) : "", l.rsvps || 0]);
-    const out = [["Name", "Email", "Came for", "Status", "Date (ET)", "Came from", "Phone", "Where they are", "What they told us", "Quiz read", "Has account", "Member plan", "Lunch & Learn RSVPs"], ...rows]
+    const out = [["Name", "Email", "Came for", "Status", "Date (ET)", "Came from", "Phone", "Where they are", "Estimated budget", "What they told us", "Quiz read", "Has account", "Member plan", "Lunch & Learn RSVPs"], ...rows]
       .map(r => r.map(c => `"${String(c ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([out], { type: "text/csv" })); a.download = "funnel-leads.csv"; a.click();
   };

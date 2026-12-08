@@ -430,10 +430,11 @@ export default async function handler(req, res) {
       if (isMember || onList) return res.status(409).json({ error: 'The free scoping call is for people who are new to GroundUp, and this email is already with us. Reply to any GroundUp email and a person on the team will help you.' });
       const phone = String(req.body.phone || '').trim().slice(0, 40) || null;
       const stage = String(req.body.stage || '').trim().slice(0, 80) || null;
+      const budget = String(req.body.budget || '').trim().slice(0, 40) || null;
       const about = String(req.body.about || '').trim().slice(0, 2000) || null;
       const acq = String(req.body.acquisition || '').slice(0, 120) || 'scoping-call';
-      await recordFunnelLead(sql, { name, email, cameFor: 'scoping_call', page: 'call', acquisition: acq, details: { phone, stage, about } });
-      try { await sql`INSERT INTO scoping_requests (name, email, phone, stage, about, acquisition) VALUES (${name}, ${email}, ${phone}, ${stage}, ${about}, ${acq})`; } catch (e) { console.error('scoping insert', e.message); }
+      await recordFunnelLead(sql, { name, email, cameFor: 'scoping_call', page: 'call', acquisition: acq, details: { phone, stage, budget, about } });
+      try { await sql`INSERT INTO scoping_requests (name, email, phone, stage, budget, about, acquisition) VALUES (${name}, ${email}, ${phone}, ${stage}, ${budget}, ${about}, ${acq})`; } catch (e) { console.error('scoping insert', e.message); }
       try { await sql`INSERT INTO waitlist (name, email, list, source, acquisition, created_at) VALUES (${name}, ${email}, 'funnel', ${'ad:' + acq}, ${acq}, NOW()) ON CONFLICT DO NOTHING`; } catch {}
       const [linkRow] = await sql`SELECT value FROM settings WHERE key = 'scoping_call_link'`;
       const link = linkRow?.value || '';
@@ -441,7 +442,7 @@ export default async function handler(req, res) {
       const teamTo = [...new Set([process.env.SCOPING_EMAIL || 'dakotah@dakjencreative.com', process.env.ADMIN_EMAIL || 'admin@nreuv.com'])];
       for (const addr of teamTo) await sendEmail(addr, `Scoping call request — ${name}`,
         `<h2 style="color:#161616;font-size:22px;margin:0 0 14px;">${esc(name)} wants a scoping call</h2>
-         <p style="color:#444444;font-size:14px;line-height:1.8;">${esc(email)}${phone ? ' · ' + esc(phone) : ''}<br>Where they are: <strong>${esc(stage || 'not said')}</strong><br>Came in from: ${esc(acq)}</p>
+         <p style="color:#444444;font-size:14px;line-height:1.8;">${esc(email)}${phone ? ' · ' + esc(phone) : ''}<br>Where they are: <strong>${esc(stage || 'not said')}</strong><br>Estimated project budget: <strong>${esc(budget || 'not said')}</strong><br>Came in from: ${esc(acq)}</p>
          ${about ? `<p style="color:#444444;font-size:14px;line-height:1.8;background:#faf7f7;border:1px solid #e5dccf;border-radius:10px;padding:14px 18px;">${esc(about)}</p>` : ''}
          <p style="color:#7a5050;font-size:12px;line-height:1.7;">${link ? 'They were sent the booking link. ' : 'No booking link is set yet — reach out to pick a time. '}Track it on Intake &amp; Bookings.</p>`);
       await sendEmail(email, 'Your free scoping call with GroundUp',

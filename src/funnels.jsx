@@ -141,7 +141,7 @@ export function FunnelPage({ offer }) {
   // A personal link can carry the person's name and email, and for the intake a
   // percent off that the team has set for them on the server (?offer=50).
   const linkParams = useMemo(() => { try { const q = new URLSearchParams(window.location.search); return { name: q.get("name") || "", email: q.get("email") || "", offer: Math.max(0, Math.min(99, parseInt(q.get("offer") || "0", 10) || 0)) }; } catch { return { name: "", email: "", offer: 0 }; } }, []);
-  const [form, setForm] = useState({ name: linkParams.name, email: linkParams.email, website: "", phone: "", stage: "", about: "" });
+  const [form, setForm] = useState({ name: linkParams.name, email: linkParams.email, website: "", phone: "", stage: "", budget: "", about: "" });
   const offerPrice = o?.item === "retainer_onboarding" && linkParams.offer ? Math.round(1500 * (100 - linkParams.offer) / 100) : null;
   const priceNote = offerPrice ? `$${offerPrice.toLocaleString()} for you · ${linkParams.offer}% off the $1,500 intake · credits toward a retainer` : o?.priceNote;
   const [bookLink, setBookLink] = useState(null);
@@ -175,7 +175,7 @@ export function FunnelPage({ offer }) {
     e.preventDefault(); setBusy(true); setErr(null);
     try {
       if (o.mode === "call") {
-        const r = await fetch("/api/lunchlearn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "scoping_call", name: form.name, email: form.email, phone: form.phone, stage: form.stage, about: form.about, website: form.website, acquisition: acq }) });
+        const r = await fetch("/api/lunchlearn", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "scoping_call", name: form.name, email: form.email, phone: form.phone, stage: form.stage, budget: form.budget, about: form.about, website: form.website, acquisition: acq }) });
         const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || "Something went wrong");
         setBookLink(d.link || null); setDone(true); pixel("Lead", { content_name: o.page }); pixel("Schedule", { content_name: o.page });
         try { history.replaceState(null, "", window.location.pathname + "?success=1"); } catch {}
@@ -276,7 +276,16 @@ export function FunnelPage({ offer }) {
           <option>Deal in motion — need an experienced read</option>
           <option>Already developing — want to go bigger</option>
         </select>
-        <textarea style={{ ...inp, resize: "vertical" }} rows={3} value={form.about} onChange={e => setForm({ ...form, about: e.target.value })} placeholder="What you're building, your budget, your timeline, and what's in the way. A few sentences is fine." maxLength={2000} />
+        <select style={{ ...inp, cursor: "pointer" }} value={form.budget} onChange={e => setForm({ ...form, budget: e.target.value })} required>
+          <option value="">Estimated project budget</option>
+          <option>Under $1M</option>
+          <option>$1M – $5M</option>
+          <option>$5M – $20M</option>
+          <option>$20M – $50M</option>
+          <option>$50M+</option>
+          <option>Not sure yet</option>
+        </select>
+        <textarea style={{ ...inp, resize: "vertical" }} rows={3} value={form.about} onChange={e => setForm({ ...form, about: e.target.value })} placeholder="What you're building, your timeline, and what's in the way. A few sentences is fine." maxLength={2000} />
       </>)}
       <input value={form.website} onChange={e => setForm({ ...form, website: e.target.value })} tabIndex={-1} autoComplete="off" style={{ position: "absolute", left: -9999, opacity: 0, height: 0 }} aria-hidden="true" />
       {err && <div style={{ color: "#ff6b6b", fontSize: 13, fontFamily: font }}>{err}</div>}
