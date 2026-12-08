@@ -68,6 +68,86 @@ function redirectOverlay(show) {
   document.body.appendChild(el);
 }
 
+// Meetings with Dr. Merritt can be paid for before having an account (Dakotah,
+// Dec 8, 2026): signed out, they give just their email, pay, and set a password
+// on the way back (ClaimAccountCard). Signed in, it is the normal checkout.
+function GuestAwarePay({ item }) {
+  const [email, setEmail] = useState("");
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const btn = { background: "#b80101", color: "#fff", border: "none", borderRadius: 10, padding: "13px 28px", fontFamily: "'DM Sans', sans-serif", fontWeight: 800, fontSize: 13, cursor: "pointer" };
+  if (getMemberToken()) return <button onClick={() => startCheckout(item)} style={btn}>Pay & Reserve →</button>;
+  const go = async (e) => {
+    e.preventDefault(); setErr(null);
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) { setErr("Enter your email address."); return; }
+    setBusy(true);
+    try {
+      const res = await fetch("/api/stripe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "guest_checkout", item, email: email.trim() }) });
+      const d = await res.json();
+      if (!res.ok || !d.url) throw new Error(d.error || "We couldn't start checkout just now.");
+      window.location.href = d.url;
+    } catch (e2) { setErr(e2.message + " If this keeps happening, email admin@nreuv.com."); setBusy(false); }
+  };
+  return (
+    <form onSubmit={go} style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0, maxWidth: 360 }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        <input type="email" value={email} onChange={e => setEmail(e.target.value)} placeholder="Your email" autoComplete="email" style={{ flex: "1 1 180px", minWidth: 0, background: "#0d0606", color: "#f0e0e0", border: "1px solid #3a1414", borderRadius: 10, padding: "12px 14px", fontFamily: "'DM Sans', sans-serif", fontSize: 14 }} />
+        <button type="submit" disabled={busy} style={{ ...btn, opacity: busy ? 0.6 : 1 }}>{busy ? "Opening…" : "Pay & Reserve →"}</button>
+      </div>
+      <div style={{ color: "#a88888", fontSize: 12, fontFamily: "'DM Sans', sans-serif", lineHeight: 1.6 }}>No account needed to pay. You'll choose a password right after, then pick your time. Have a code? Enter it on the payment page.</div>
+      {err && <div style={{ color: "#ff8a8a", fontSize: 12.5, fontFamily: "'DM Sans', sans-serif" }}>{err}</div>}
+    </form>
+  );
+}
+
+// Back from paying for a meeting without an account: choose a password, then on
+// to picking a time. The paid checkout id in the link is what proves who they are.
+function ClaimAccountCard() {
+  const cs = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("claim") : null;
+  const [info, setInfo] = useState(null);
+  const [pw, setPw] = useState("");
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (!cs) return;
+    fetch("/api/stripe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "claim_guest", cs }) })
+      .then(r => r.json().then(d => ({ ok: r.ok, d }))).then(({ ok, d }) => setInfo(ok ? d : { error: d.error })).catch(() => setInfo({ error: "We couldn't load your booking. Email admin@nreuv.com." }));
+  }, [cs]);
+  if (!cs || getMemberToken()) return null;
+  const meetings = "/membership?checkout=success&item=" + encodeURIComponent(info?.item || "") + "#meetings";
+  const submit = async (e) => {
+    e.preventDefault(); setErr(null); setBusy(true);
+    try {
+      const res = await fetch("/api/stripe", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "claim_guest", cs, password: pw }) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || "Couldn't set your password.");
+      saveMember(d.user, d.token);
+      window.location.href = meetings;
+    } catch (e2) { setErr(e2.message); setBusy(false); }
+  };
+  const box = { background: "#120606", border: "1px solid #b80101", borderRadius: 14, padding: "22px 24px", margin: "0 0 26px", fontFamily: "'DM Sans', sans-serif" };
+  return (
+    <div style={box}>
+      <div style={{ color: "#b80101", fontSize: 10, fontWeight: 800, letterSpacing: "2.5px", textTransform: "uppercase", marginBottom: 8 }}>Payment received</div>
+      <div style={{ color: "#f5e8e8", fontFamily: "'Cormorant Garamond', serif", fontWeight: 700, fontSize: 26, lineHeight: 1.2, marginBottom: 8 }}>One more step: create your account</div>
+      {!info ? <div style={{ color: "#a88888", fontSize: 14 }}>Loading…</div>
+        : info.error ? <div style={{ color: "#ff8a8a", fontSize: 14 }}>{info.error}</div>
+        : info.can_set_password ? (
+          <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 10, maxWidth: 420 }}>
+            <div style={{ color: "#d8c0c0", fontSize: 14, lineHeight: 1.7 }}>Choose a password for <strong style={{ color: "#f5e8e8" }}>{info.email}</strong>. Then you'll pick your time with Dr. Merritt and tell her what you want to cover.</div>
+            <input type="password" value={pw} onChange={e => setPw(e.target.value)} placeholder="Choose a password (8+ characters)" autoComplete="new-password" style={{ background: "#0d0606", color: "#f0e0e0", border: "1px solid #3a1414", borderRadius: 10, padding: "12px 14px", fontSize: 14 }} />
+            <button type="submit" disabled={busy || pw.length < 8} style={{ background: "#b80101", color: "#fff", border: "none", borderRadius: 10, padding: "13px 24px", fontWeight: 800, fontSize: 13, cursor: "pointer", opacity: busy || pw.length < 8 ? 0.6 : 1, alignSelf: "flex-start" }}>{busy ? "Setting up…" : "Create my account →"}</button>
+            {err && <div style={{ color: "#ff8a8a", fontSize: 13 }}>{err}</div>}
+          </form>
+        ) : (
+          <div style={{ color: "#d8c0c0", fontSize: 14, lineHeight: 1.7 }}>
+            <strong style={{ color: "#f5e8e8" }}>{info.email}</strong> already has a GroundUp account, and your meeting is on it. Sign in with that email (or use Forgot password), then open Membership → Meetings to pick your time.
+          </div>
+        )}
+    </div>
+  );
+}
+
 // Start a Stripe Checkout for any purchasable item; falls back to email if payments are off
 async function startCheckout(item, extra = {}) {
   // Nothing is for sale before the doors open — not memberships, not passes,
@@ -2620,6 +2700,8 @@ function ContactPage({ setActivePage, advisorLink, opensAt, isAdmin }) {
       return;
     }
     if (q.get("checkout") !== "success") return;
+    // Paid without an account: stay at the top, where the create-your-account card is
+    if (q.get("claim")) return;
     const id = (q.get("item") || "").replace(/^session_/, "");
     const match = SESSION_TYPES.find(t => t.id === id);
     if (match) {
@@ -2739,6 +2821,7 @@ function ContactPage({ setActivePage, advisorLink, opensAt, isAdmin }) {
           </div>
         ))}
 
+        <ClaimAccountCard />
         {/* Step 1 */}
         <div style={{ marginBottom: 40 }}>
           <div style={{ fontSize: 10, color: "#7a6151", fontWeight: 700, letterSpacing: "2px", textTransform: "uppercase", fontFamily: "'DM Sans', sans-serif", marginBottom: 20 }}>Step 1 — Choose a Session Type</div>
@@ -2812,7 +2895,7 @@ function ContactPage({ setActivePage, advisorLink, opensAt, isAdmin }) {
                     <button onClick={() => startCheckout("retainer_onboarding")} style={{ background: "#b80101", color: "#fff", border: "none", borderRadius: 10, padding: "13px 24px", fontFamily: "'DM Sans', sans-serif", fontWeight: 800, fontSize: 13, cursor: "pointer" }}>Buy the Intake — $1,500 →</button>
                     <a href={advisorLink || ("mailto:admin@nreuv.com?subject=" + encodeURIComponent("Senior Advisor — engagement call"))} {...(advisorLink ? { target: "_blank", rel: "noreferrer" } : {})} style={{ color: "#e0c4c4", fontFamily: "'DM Sans', sans-serif", fontWeight: 700, fontSize: 13, textDecoration: "none" }}>or book a free engagement call →</a>
                   </div>
-                ) : <button onClick={() => startCheckout("session_" + selected.id)} style={{ background: "#b80101", color: "#fff", border: "none", borderRadius: 10, padding: "13px 28px", fontFamily: "'DM Sans', sans-serif", fontWeight: 800, fontSize: 13, cursor: "pointer" }}>Pay & Reserve →</button>}
+                ) : <GuestAwarePay item={"session_" + selected.id} />}
               </div>
             </div>
             {selected.advisor ? (

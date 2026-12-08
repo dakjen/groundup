@@ -783,8 +783,9 @@ export default async function handler(req, res) {
               const link = `${siteUrl()}/?reset=${encodeURIComponent(token)}`;
               const isIntake = cs.metadata.item === 'retainer_onboarding';
               const isPass = cs.metadata.item === 'lnl_year_funnel';
-              const mail = guestWelcomeEmail(gu.name, isIntake ? 'Full Project Intake' : isPass ? 'Lunch & Learn year pass' : 'Playbook', link,
-                isPass ? 'You are already RSVPed to the next session: the Zoom link is on your Lunch & Learn page once you are in, and in your reminder email. Your pass covers every live Lunch & Learn and its recording for a year, and renews each year at $99.99 until you cancel.' : isIntake ? 'Once you are in, your intake workspace walks you through three steps: book your time with Dr. Merritt, upload your project documents, and fill out the intake form. A separate email has the details.' : 'The Playbook opens in your account under Shop → My documents. Read it there anytime; it is tied to your account and watermarked to you.');
+              const isSession = String(cs.metadata.item || '').startsWith('session_');
+              const mail = guestWelcomeEmail(gu.name, isSession ? (CATALOG[cs.metadata.item]?.name || 'session').replace(/^1:1 /, '').replace(/ \(.*\)$/, '') : isIntake ? 'Full Project Intake' : isPass ? 'Lunch & Learn year pass' : 'Playbook', link,
+                isSession ? 'Next, pick your time with Dr. Merritt: once you are signed in, open Membership, then Meetings. If you already set your password on the page after paying, you can ignore the button above.' : isPass ? 'You are already RSVPed to the next session: the Zoom link is on your Lunch & Learn page once you are in, and in your reminder email. Your pass covers every live Lunch & Learn and its recording for a year, and renews each year at $99.99 until you cancel.' : isIntake ? 'Once you are in, your intake workspace walks you through three steps: book your time with Dr. Merritt, upload your project documents, and fill out the intake form. A separate email has the details.' : 'The Playbook opens in your account under Shop → My documents. Read it there anytime; it is tied to your account and watermarked to you.');
               await sendEmail(gu.email, mail.subject, mail.html);
             }
           } catch (e) { console.error('guest welcome failed', e.message); }
@@ -1001,6 +1002,30 @@ export default async function handler(req, res) {
     const raw = await readRawBody(req);
     const body = JSON.parse(raw.toString() || '{}');
     const session = getSession(req);
+    // ── After a pay-first meeting purchase: set the new account's password ──
+    // The paid Checkout Session (its id is only in the buyer's return link) proves
+    // who they are. Only an account that this very checkout created can be claimed,
+    // only once, and only within 3 days, so typing someone else's email at checkout
+    // can never take over their existing account.
+    if (body.action === 'claim_guest') {
+      const csId = String(body.cs || '');
+      if (!/^cs_[A-Za-z0-9_]+$/.test(csId)) return res.status(400).json({ error: 'That link is not valid.' });
+      let cs;
+      try { cs = await stripe.checkout.sessions.retrieve(csId); } catch { return res.status(400).json({ error: 'That link is not valid.' }); }
+      const uid = Number(cs.metadata?.user_id);
+      const [gu] = uid ? await sql`SELECT id, name, email, tier, role FROM users WHERE id = ${uid}` : [];
+      if (!gu || cs.metadata?.guest !== '1' || cs.payment_status !== 'paid') return res.status(400).json({ error: 'We could not find that payment. Email admin@nreuv.com and we will sort it out.' });
+      const [used] = await sql`SELECT 1 FROM settings WHERE key = ${'claimed:' + csId}`;
+      const fresh = cs.metadata?.new_account === '1' && !used && (Date.now() / 1000 - cs.created) < 3 * 86400;
+      if (!body.password) return res.json({ email: gu.email, can_set_password: fresh, item: cs.metadata?.item || null });
+      if (!fresh) return res.status(409).json({ error: used ? 'Your password is already set. Sign in with your email.' : 'You already have a GroundUp account. Sign in with your email and password (or use Forgot password).', sign_in: true });
+      const pw = String(body.password);
+      if (pw.length < 8) return res.status(400).json({ error: 'Use at least 8 characters.' });
+      const [claimed] = await sql`INSERT INTO settings (key, value) VALUES (${'claimed:' + csId}, ${new Date().toISOString()}) ON CONFLICT (key) DO NOTHING RETURNING key`;
+      if (!claimed) return res.status(409).json({ error: 'Your password is already set. Sign in with your email.', sign_in: true });
+      await sql`UPDATE users SET password_hash = ${hashPassword(pw)} WHERE id = ${gu.id}`;
+      return res.json({ success: true, token: signToken({ uid: gu.id, role: 'member' }), user: { id: gu.id, name: gu.name, email: gu.email, tier: gu.tier, role: gu.role || 'member' } });
+    }
     // ── Team tool: clean up a member who ended up with two membership plans ──
     // Until plan switching exists, a member who changes plans pays through a new
     // checkout, which opens a second subscription (often under a second Stripe
@@ -1074,10 +1099,12 @@ export default async function handler(req, res) {
       const name = String(body.name || '').trim().slice(0, 120) || email.split('@')[0];
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return res.status(400).json({ error: 'That email doesn\'t look right' });
       const ALLOWED = { playbook: true, retainer_onboarding: true, lnl_year_funnel: true };
-      if (!ALLOWED[body.item]) return res.status(400).json({ error: 'Not available this way' });
+      // Meetings with Dr. Merritt: pay first, make the account right after (Dakotah, Dec 8, 2026)
+      if (!ALLOWED[body.item] && !(String(body.item || '').startsWith('session_') && CATALOG[body.item])) return res.status(400).json({ error: 'Not available this way' });
       const acq = String(body.acquisition || '').slice(0, 120) || null;
       [user] = await sql`SELECT id, name, email, tier, lnl_discount_until, referred_by, referred_code FROM users WHERE email = ${email}`;
       if (!user) {
+        body.new_account = true;
         try { await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS acquisition TEXT`; } catch {}
         [user] = await sql`INSERT INTO users (name, email, tier, password_hash, role, ip_agreed_at, acquisition, created_at)
           VALUES (${name}, ${email}, 'Free', ${hashPassword(crypto.randomBytes(24).toString('hex'))}, 'member', NOW(), ${acq}, NOW())
@@ -1458,7 +1485,7 @@ export default async function handler(req, res) {
           ...(product.mode === 'subscription' ? { recurring: { interval: product.annual ? 'year' : 'month' } } : {}),
         },
       }],
-      metadata: { user_id: String(user.id), item, course_id: body.course_id || '', ...(body.guest ? { guest: '1', acquisition: String(body.acquisition || '').slice(0, 120) } : {}) },
+      metadata: { user_id: String(user.id), item, course_id: body.course_id || '', ...(body.guest ? { guest: '1', acquisition: String(body.acquisition || '').slice(0, 120), ...(body.new_account ? { new_account: '1' } : {}) } : {}) },
       ...(product.mode === 'subscription' ? { subscription_data: { metadata: { user_id: String(user.id), item } } } : {}),
       // A session purchase isn't finished at payment — they still have to pick a
       // time. Send them back to the booking page rather than the homepage, so the
@@ -1470,13 +1497,15 @@ export default async function handler(req, res) {
         ? `${base}/go/intake?success=1`
         : item === 'lnl_year_funnel'
         ? `${base}/go/lunch?pass=1`
+        : item.startsWith('session_') && body.guest
+        ? `${base}/contact?checkout=success&item=${encodeURIComponent(item)}&claim={CHECKOUT_SESSION_ID}`
         : item.startsWith('session_')
         ? `${base}/membership?checkout=success&item=${encodeURIComponent(item)}#meetings`
         : item === 'retainer_onboarding'
           // The intake is paid — the next thing they must do is book the call.
           ? `${base}/membership?checkout=success&item=retainer_onboarding#gu-advisory`
           : `${base}/?checkout=success&item=${encodeURIComponent(item)}`,
-      cancel_url: item === 'lnl_year_funnel' ? `${base}/go/lunch` : `${base}/?checkout=cancelled`,
+      cancel_url: item === 'lnl_year_funnel' ? `${base}/go/lunch` : item.startsWith('session_') ? `${base}/contact?book=${encodeURIComponent(item.replace(/^session_/, ''))}` : `${base}/?checkout=cancelled`,
     };
 
     // Month-free gift link: locked to the recipient's email, single use — a
