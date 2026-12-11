@@ -200,7 +200,9 @@ export default async function handler(req, res) {
     // Who can be @-mentioned: every active member and the team, names only.
     if (req.method === 'GET' && req.query.resource === 'members') {
       const rows = await sql`SELECT id, name, tier, role FROM users WHERE membership_status = 'active' AND name IS NOT NULL AND name <> '' ORDER BY name LIMIT 500`;
-      return res.json({ members: rows.map(r => ({ id: r.id, name: r.name, tier: r.role === 'admin' ? 'Team' : r.tier })) });
+      const people = rows.map(r => ({ id: r.id, name: r.name, tier: r.role === 'admin' ? 'Team' : r.tier }));
+      // The team can also @channel: it shows first in their picker.
+      return res.json({ members: user.role === 'admin' ? [{ id: 'channel', name: 'channel', tier: 'Everyone here' }, ...people] : people });
     }
     if (req.method === 'GET' && req.query.resource === 'channels') {
       const channels = await sql`SELECT * FROM channels ORDER BY position, id`;
@@ -527,6 +529,40 @@ export default async function handler(req, res) {
           }
         }
       } catch (e) { console.error('mentions failed', e.message); }
+      // @channel (Dakotah, Dec 11: "all internal team members need to be able to
+      // say @channel"): only the team. It tags everyone who can see this channel,
+      // the same way a name tag does: bubble, desktop notification and email, even
+      // where they have muted the channel. Members typing @channel get nothing.
+      try {
+        if (user.role === 'admin' && /(^|\s)@(channel|everyone)\b/i.test(text)) {
+          const live = await courseChannelsLive(sql);
+          let onRetainer = new Set();
+          try { onRetainer = new Set((await sql`SELECT user_id FROM retainers WHERE status = 'active'`).map(r => r.user_id)); } catch {}
+          const everyone = await sql`SELECT id, name, email, tier, role, partner_slug FROM users WHERE membership_status = 'active'`;
+          const who = everyone.filter(u => u.id !== user.id).filter(u => {
+            const admin = u.role === 'admin';
+            const rank = admin || onRetainer.has(u.id) ? TIER_RANK.Elite : (TIER_RANK[u.tier] ?? 0);
+            return canSeeChannel(channel, { ...u, rank, courseChannelsLive: admin ? true : live });
+          });
+          const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+          const where = channel.slug || channel.name;
+          const toEmail = [];
+          for (const u of who) {
+            const [row] = await sql`INSERT INTO mentions (user_id, message_id, channel_id, by_user_id) VALUES (${u.id}, ${msg.id}, ${channel_id}, ${user.id || null}) ON CONFLICT DO NOTHING RETURNING id`;
+            if (row && u.email) toEmail.push(u);  // already tagged by name in this post: one email is enough
+          }
+          for (let i = 0; i < toEmail.length; i += 10) await Promise.allSettled(toEmail.slice(i, i + 10).map(async (u) => {
+            try {
+              await sendEmail(u.email, `${user.name || 'The GroundUp team'} posted to everyone in #${where}`,
+                `<h2 style="color:#161616;font-size:22px;margin:0 0 14px;">New in #${esc(where)}</h2>
+                 <p style="color:#444444;font-size:14px;line-height:1.8;"><strong style="color:#161616;">${esc(user.name || 'The GroundUp team')}</strong> wrote to everyone in the channel:</p>
+                 <p style="color:#333333;font-size:14px;line-height:1.8;background:#faf7f7;border-left:3px solid #b80101;border-radius:0 10px 10px 0;padding:14px 18px;">${esc(text.slice(0, 500))}${text.length > 500 ? '…' : ''}</p>
+                 <p style="margin-top:18px;"><a href="https://community.drginamerritt.net/community#ch=${encodeURIComponent(channel.slug || '')}" style="color:#b80101;font-weight:700;">Open the community →</a></p>`);
+            } catch (e) { console.error('@channel email failed', e.message); }
+          }));
+          if (who.length) await sendPush(sql, who.map(u => u.id), { title: `${user.name || 'The GroundUp team'} posted to everyone in #${where}`, body: text.slice(0, 140), url: `/community#ch=${encodeURIComponent(channel.slug || '')}`, tag: 'channel:' + msg.id });
+        }
+      } catch (e) { console.error('@channel failed', e.message); }
       // The team gets the Friday community digest, and desktop notifications
       // while the site is open. Dakotah also gets an email for every post and
       // reply that is not from Dr. Merritt and not her own (Nov 19, 2026:
