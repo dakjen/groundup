@@ -1773,6 +1773,38 @@ function BenefitGateNotice({ member }) {
   );
 }
 
+// Overdue members land here from the red "Fix Payment" bar. The billing button
+// used to sit at the very bottom of the page, so put the fix first (Dakotah, Dec 14).
+function FixPaymentCard({ member }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  if (!member?.suspended || member?.comped) return null;
+  const open = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const d = await api("/api/stripe", { method: "POST", body: JSON.stringify({ action: "portal" }) });
+      window.location.href = d.url;
+    } catch (e) {
+      setErr(e.message || "Couldn't open billing. Email admin@nreuv.com and we'll sort it.");
+      setBusy(false);
+    }
+  };
+  return (
+    <div style={{ background: "#2a0808", border: "1px solid #b8010180", borderRadius: 16, padding: "22px 26px", marginBottom: 34, display: "flex", gap: 18, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
+      <div style={{ flex: 1, minWidth: 240 }}>
+        <div style={{ color: "#ffb4b4", fontWeight: 800, fontSize: 16, fontFamily: font, marginBottom: 6 }}>Your last payment didn't go through</div>
+        <div style={{ color: "#e0c4c4", fontSize: 13.5, fontFamily: font, lineHeight: 1.7 }}>
+          Your access is paused until it's paid. Click <strong style={{ color: "#fbf1f1" }}>Fix my payment</strong> to add a new card and pay the balance on your secure Stripe billing page. Your access comes back as soon as the payment goes through. Once you're current, you can also change your plan here.
+        </div>
+        {err && <div style={{ color: "#ffb4b4", fontSize: 12.5, fontFamily: font, marginTop: 8 }}>{err}</div>}
+      </div>
+      <button onClick={open} disabled={busy} style={{ background: "#b80101", color: "#fff", border: "none", borderRadius: 8, padding: "12px 22px", fontFamily: font, fontWeight: 800, fontSize: 14, cursor: "pointer", whiteSpace: "nowrap", opacity: busy ? 0.6 : 1 }}>
+        {busy ? "Opening…" : "Fix my payment"}
+      </button>
+    </div>
+  );
+}
+
 function ManageMembershipCard({ member, rank }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
@@ -2229,6 +2261,8 @@ export function MemberPage({ member, setActivePage, onSignOut, onSignIn }) {
               <span style={{ color: "var(--gu-muted2)", fontSize: 13, fontFamily: font }}>{member.email}</span>
             </div>
           </div>
+
+          <FixPaymentCard member={member} />
 
           {/* 1 — four ways back in */}
           <section id="gu-start" style={{ scrollMarginTop: 96, marginBottom: 40 }}>
