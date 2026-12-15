@@ -4,6 +4,9 @@ import { requireAdmin } from './_utils.js';
 import { sendBulk, sendEmail, siteUrl, broadcastEmail, eventEmail, lnlReminderEmail, meetingEmail, dealSupportNudgeEmail, passExpiryEmail, waitlistConfirmEmail, retainerInterestEmail, countdownEmail, recommendEmail, launchEmail, foundingThanksEmail, firstName } from './_email.js';
 import { recommendPlan, sendRecommendBatch, sendLaunchBatch, logEmails } from './waitlist.js';
 import { foundingSeats } from './stripe.js';
+import { issues as WEEKLY_ISSUES, htmlFor as weeklyHtml } from './_weekly.js';
+// Who gets the Thursday weekly: 'no_account' = waitlist people without an account; 'all' = whole waitlist.
+const WEEKLY_AUDIENCE = 'no_account';
 import { insiderReminderEmail, insiderLaunchMorningEmail, generalFoundingEmail, generalHeadsUpEmail, generalSeatsTomorrowEmail, NEWSLETTER_ISSUES, newsletterEmail } from './_email.js';
 import { referredRevenue, rungFor } from './referrals.js';
 import { foundingDaily, foundingWelcome, howToJoin, contactNotePreview, contactNoteSend, replyDraftsToGina, freePlanNote } from './_founding_daily.js';
@@ -667,6 +670,35 @@ async function cronRun(req, res) {
         drip['weekly_' + issue.key] = n;
       }
     } catch (e) { await alertFailure('weekly newsletter failed', e); }
+
+    // The Thursday weekly, restarted Dec 17, 2026 (Dakotah, Dec 14: "u should be
+    // sending out an email a week" / "set them up to send on thursdays"). Each
+    // issue goes once, at the 10 am ET run on its Thursday (up to 2 days late if
+    // a run is missed), as HTML in the GroundUp frame. Opt-outs are dropped by
+    // sendBulk; comped team rows are skipped here.
+    try {
+      const todayET = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+      for (const issue of WEEKLY_ISSUES) {
+        if (todayET < issue.on) continue;
+        if ((new Date(todayET) - new Date(issue.on)) / 86400000 > 2) continue;
+        const [done] = await sql`SELECT value FROM settings WHERE key = ${'wk26_sent_' + issue.key}`;
+        if (done?.value) continue;
+        // Claim the issue before sending so an overlapping run can't double-send.
+        await sql`INSERT INTO settings (key, value) VALUES (${'wk26_sent_' + issue.key}, ${'sending ' + todayET}) ON CONFLICT (key) DO NOTHING`;
+        const [mine] = await sql`SELECT value FROM settings WHERE key = ${'wk26_sent_' + issue.key}`;
+        if (mine?.value !== 'sending ' + todayET) continue;
+        const rows = WEEKLY_AUDIENCE === 'all'
+          ? await sql`SELECT DISTINCT ON (LOWER(email)) name, email FROM waitlist WHERE NOT COALESCE(comped, FALSE) ORDER BY LOWER(email), id`
+          : await sql`SELECT DISTINCT ON (LOWER(w.email)) w.name, w.email FROM waitlist w
+              WHERE NOT COALESCE(w.comped, FALSE)
+                AND NOT EXISTS (SELECT 1 FROM users u WHERE LOWER(u.email) = LOWER(w.email))
+              ORDER BY LOWER(w.email), w.id`;
+        const n = rows.length ? await sendBulk(rows, issue.subject, weeklyHtml(issue, '{{FIRSTNAME}}')) : 0;
+        await logEmails(sql, `thursday weekly — ${issue.key}`, WEEKLY_AUDIENCE === 'all' ? 'all' : 'waitlist-no-account', issue.subject, rows.map(r => ({ name: r.name, email: r.email, ok: true })));
+        await sql`UPDATE settings SET value = ${`sent ${n} on ${todayET}`} WHERE key = ${'wk26_sent_' + issue.key}`;
+        drip['thursday_' + issue.key] = n;
+      }
+    } catch (e) { await alertFailure('thursday weekly failed', e); }
     // Watchdog: if a launch email was due today and anyone on that list is still
     // unsent, say so loudly instead of waiting for someone to notice.
     try {
